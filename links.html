@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Links — Dieudy.nl</title>
+  <link href="https://fonts.googleapis.com/css2?family=Boogaloo&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root { --yellow:#FFE033; --pink:#FF3DAA; --blue:#1DAAFF; --green:#00E5A0; }
+    [data-theme="dark"] {
+      --dark:#0D0D1A; --card:#16162A; --text:#F0EEFF;
+      --text-mute:rgba(240,238,255,0.6); --text-dim:rgba(240,238,255,0.35);
+      --border:rgba(255,255,255,0.06); --nav-bg:rgba(13,13,26,0.85);
+      --nav-border:rgba(255,224,51,0.15); --toggle-bg:rgba(255,255,255,0.08);
+    }
+    [data-theme="light"] {
+      --dark:#F5F4FF; --card:#FFFFFF; --text:#1A1830;
+      --text-mute:rgba(26,24,48,0.65); --text-dim:rgba(26,24,48,0.4);
+      --border:rgba(0,0,0,0.07); --nav-bg:rgba(245,244,255,0.88);
+      --nav-border:rgba(255,61,170,0.2); --toggle-bg:rgba(0,0,0,0.07);
+    }
+
+    body {
+      font-family: 'Nunito', sans-serif;
+      background: var(--dark);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+      transition: background 0.35s, color 0.35s;
+    }
+
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 999;
+    }
+
+    nav {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 1rem 2.5rem;
+      background: var(--nav-bg);
+      backdrop-filter: blur(10px);
+      border-bottom: 2px solid var(--nav-border);
+      transition: background 0.35s, border-color 0.35s;
+    }
+    .nav-logo { font-family:'Boogaloo',cursive; font-size:1.8rem; color:var(--yellow); text-decoration:none; letter-spacing:1px; }
+    .nav-logo span { color: var(--pink); }
+    .nav-right { display:flex; align-items:center; gap:2rem; }
+    nav ul { list-style:none; display:flex; gap:2rem; }
+    nav ul a { color:var(--text); text-decoration:none; font-weight:800; font-size:0.95rem; transition:color 0.2s; }
+    nav ul a:hover { color: var(--yellow); }
+    nav ul a.active { color: var(--yellow); }
+    .theme-toggle {
+      background:var(--toggle-bg); border:2px solid var(--border);
+      border-radius:99px; padding:5px 6px; cursor:pointer;
+      display:flex; align-items:center; gap:4px;
+      transition:background 0.3s, border-color 0.3s;
+    }
+    .theme-toggle:hover { border-color: var(--yellow); }
+    .toggle-icon { width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:0.9rem; transition:background 0.3s; }
+    [data-theme="dark"]  .toggle-moon { background: var(--yellow); }
+    [data-theme="dark"]  .toggle-sun  { background: transparent; }
+    [data-theme="light"] .toggle-sun  { background: var(--pink); }
+    [data-theme="light"] .toggle-moon { background: transparent; }
+
+    /* ── HERO ── */
+    .page-hero {
+      padding: 10rem 2rem 3rem;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .page-hero::before {
+      content: '';
+      position: absolute;
+      width: 600px; height: 600px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255,61,170,0.15), transparent 70%);
+      top: -200px; left: 50%; transform: translateX(-50%);
+      pointer-events: none;
+    }
+    .page-hero .tag {
+      display: inline-block;
+      font-size: 0.85rem;
+      font-weight: 800;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--blue);
+      background: rgba(29,170,255,0.1);
+      border: 1px solid rgba(29,170,255,0.3);
+      border-radius: 99px;
+      padding: 0.35rem 1rem;
+      margin-bottom: 1rem;
+      animation: fadeUp 0.5s ease both;
+    }
+    .page-hero h1 {
+      font-family: 'Boogaloo', cursive;
+      font-size: clamp(3rem, 8vw, 5.5rem);
+      letter-spacing: 2px;
+      animation: fadeUp 0.5s 0.1s ease both;
+    }
+    .page-hero h1 em { color: var(--yellow); font-style: normal; }
+    .page-hero p {
+      color: rgba(240,238,255,0.6);
+      max-width: 480px;
+      margin: 1rem auto 0;
+      line-height: 1.6;
+      animation: fadeUp 0.5s 0.2s ease both;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── MAIN LAYOUT ── */
+    .links-wrapper {
+      max-width: 860px;
+      margin: 3rem auto 6rem;
+      padding: 0 2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 3rem;
+    }
+
+    /* ── CATEGORY ── */
+    .category-label {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      font-size: 0.75rem;
+      font-weight: 800;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      margin-bottom: 1rem;
+    }
+    .category-label::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: rgba(255,255,255,0.08);
+    }
+
+    /* ── LINK CARDS ── */
+    .links-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+    }
+
+    .link-card {
+      display: flex;
+      align-items: center;
+      gap: 1.25rem;
+      background: var(--card);
+      border: 2px solid rgba(255,255,255,0.05);
+      border-radius: 16px;
+      padding: 1.1rem 1.4rem;
+      text-decoration: none;
+      color: var(--text);
+      transition: transform 0.18s, border-color 0.18s, box-shadow 0.18s;
+      position: relative;
+      overflow: hidden;
+    }
+    .link-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.02));
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    .link-card:hover {
+      transform: translateX(6px);
+      box-shadow: -4px 0 0 var(--accent-color, var(--yellow)), 0 8px 30px rgba(0,0,0,0.3);
+      border-color: rgba(255,255,255,0.12);
+    }
+    .link-card:hover::before { opacity: 1; }
+
+    .link-icon {
+      width: 52px; height: 52px; flex-shrink: 0;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .link-icon img {
+      width: 100%; height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .link-body { flex: 1; }
+    .link-body h3 {
+      font-family: 'Boogaloo', cursive;
+      font-size: 1.25rem;
+      line-height: 1;
+      margin-bottom: 0.3rem;
+    }
+    .link-body p {
+      font-size: 0.88rem;
+      color: rgba(240,238,255,0.55);
+      line-height: 1.4;
+    }
+    .link-pill {
+      font-size: 0.68rem;
+      font-weight: 800;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      padding: 4px 12px;
+      border-radius: 99px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .link-arrow {
+      font-size: 1.1rem;
+      opacity: 0.3;
+      transition: opacity 0.2s, transform 0.2s;
+      flex-shrink: 0;
+    }
+    .link-card:hover .link-arrow { opacity: 1; transform: translateX(3px); }
+
+    /* Color variants */
+    .c-yellow { --accent-color: var(--yellow); }
+    .c-yellow .link-icon { background: rgba(255,224,51,0.12); }
+    .c-yellow .link-pill { background: rgba(255,224,51,0.15); color: var(--yellow); }
+
+    .c-pink { --accent-color: var(--pink); }
+    .c-pink .link-icon { background: rgba(255,61,170,0.12); }
+    .c-pink .link-pill { background: rgba(255,61,170,0.15); color: var(--pink); }
+
+    .c-blue { --accent-color: var(--blue); }
+    .c-blue .link-icon { background: rgba(29,170,255,0.12); }
+    .c-blue .link-pill { background: rgba(29,170,255,0.15); color: var(--blue); }
+
+    .c-green { --accent-color: var(--green); }
+    .c-green .link-icon { background: rgba(0,229,160,0.12); }
+    .c-green .link-pill { background: rgba(0,229,160,0.15); color: var(--green); }
+
+    .c-red { --accent-color: #f75555; }
+    .c-red .link-icon { background: rgba(247,85,85,0.12); }
+    .c-red .link-pill { background: rgba(247,85,85,0.15); color: #f75555; }
+
+    /* ── FOOTER ── */
+    footer {
+      text-align: center;
+      padding: 2.5rem;
+      border-top: 1px solid rgba(255,255,255,0.06);
+      color: rgba(240,238,255,0.3);
+      font-size: 0.9rem;
+    }
+    footer a { color: var(--pink); text-decoration: none; }
+
+    @media (max-width: 600px) {
+      .link-pill { display: none; }
+      nav ul { gap: 1rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <nav>
+    <a class="nav-logo" href="index.html">Dieudy<span>.nl</span></a>
+    <div class="nav-right">
+      <ul>
+        <li><a href="index.html" class="active">home</a></li>
+      </ul>
+      <button class="theme-toggle" id="themeToggle" aria-label="Toggle theme">
+        <span class="toggle-icon toggle-moon">🌙</span>
+        <span class="toggle-icon toggle-sun">☀️</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- HERO -->
+  <div class="page-hero">
+    <div class="tag">🔗 Directory</div>
+    <h1>My <em>Links</em></h1>
+    <p>All my projects, games, and places to find me across the web.</p>
+  </div>
+
+  <div class="links-wrapper">
+
+    <!-- GAMES -->
+    <div>
+      <div class="category-label" style="color: var(--yellow);">🕹️ Games</div>
+      <div class="links-list">
+
+        <a href="games/20in1.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/20in1.png" alt="20in1"/></div>
+          <div class="link-body">
+            <h3>20in1</h3>
+            <p>20 borring games in 1 file.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/3dshapeplacer.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/shapes.png" alt="3d shapes"/></div>
+          <div class="link-body">
+            <h3>3d shape placer</h3>
+            <p>place 3d shapes.</p>
+          </div>
+          <div class="link-pill">play now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/3dshaperotator.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/3dR.png" alt="rotate shapes"/></div>
+          <div class="link-body">
+            <h3>3d shape rotator</h3>
+            <p>Rotate 3d shapes!</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/3dspace.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/3dSpace.png" alt="3d space shooter"></div>
+          <div class="link-body">
+            <h3>3d space shooter</h3>
+            <p>shoot 3d aliens!</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/3dTD/" class="link-card c-red">
+          <div class="link-icon"><img src="photos/3dtd.png" alt="3d tower defence game"></div>
+          <div class="link-body">
+            <h3>3d tower defence game</h3>
+            <p>Defend usig 3d towers.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/aitetris.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/aitetris.png" alt="aitetris"></div>
+          <div class="link-body">
+            <h3>Ai tetris</h3>
+            <p>A remake of tetris with an AI.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/blackjack.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/blsck.png" alt="Blackjack"></div>
+          <div class="link-body">
+            <h3>Blackjack</h3>
+            <p>A classic card game of skill and strategy.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/bureau9_shooter.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/bureau9.png" alt="bureau9_shooter"></div>
+          <div class="link-body">
+            <h3>Bureau 9 Shooter</h3>
+            <p>A thrilling 2d shooter.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/card-unboxing.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/card.png" alt="card-unboxing"></div>
+          <div class="link-body">
+            <h3>Card unboxing game</h3>
+            <p>Unbox card packs.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/CarDodge.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/nitro.png" alt="NITRO RUSH"></div>
+          <div class="link-body">
+            <h3>NITRO RUSH</h3>
+            <p>Dodge cars!</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+                <a href="games/chrysalis_breach.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/chrysalis.png" alt="chrysalis_breach"></div>
+          <div class="link-body">
+            <h3>Chrysalis Breach</h3>
+            <p>Defend from incoming threats.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/ClickerGame.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/click.png" alt="card-unboxing"></div>
+          <div class="link-body">
+            <h3>Card unboxing game</h3>
+            <p>Unbox card packs</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/codequest.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/code.png" alt="codequest"></div>
+          <div class="link-body">
+            <h3>code quest</h3>
+            <p>learn 📦 Variables & Data Types 🔁 Loops & Conditionals 🛠️ Functions 🐛 Debugging 5 Chapters.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/diablo.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/diablo.png" alt="diablo"></div>
+          <div class="link-body">
+            <h3>diablo</h3>
+            <p>a game inspired by diablo in html5</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/elite.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/elite.png" alt="elite"></div>
+          <div class="link-body">
+            <h3>Elite</h3>
+            <p>A remake of the elite game on the bbc micro.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+          </a>
+        <a href="games/flappy-bird.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/flappy.png" alt="flappy-bird"></div>
+          <div class="link-body">
+            <h3>flappy bird</h3>
+            <p>the classic flappy bird game remade in html 5</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/gta.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/gta.png" alt="gta"></div>
+          <div class="link-body">
+            <h3>GTA</h3>
+            <p>A reimagend version of gta in html 5</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/isometric-hack-slash.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/hs.png" alt="isometric-hack-slash"></div>
+          <div class="link-body">
+            <h3>Iron abyss</h3>
+            <p>SLash the potatos!</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/lootbox.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/loot.png" alt="gta"></div>
+          <div class="link-body">
+            <h3>lootbox</h3>
+            <p>a lootbox system</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/mech-arena.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/mech.png" alt="mech arena"></div>
+          <div class="link-body">
+            <h3>mech arena</h3>
+            <p>A fast-paced mech combat game.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/minecraft-builder.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/minecraft.png" alt="gta"></div>
+          <div class="link-body">
+            <h3>minecraft builder</h3>
+            <p>minecraft like building game.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/minesweeper.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/mine.png" alt="minesweeper"></div>
+          <div class="link-body">
+            <h3>minesweeper</h3>
+            <p>sweep those mines.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/poker.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/poker.png" alt="poker"></div>
+          <div class="link-body">
+            <h3>Poker</h3>
+            <p>Poker is a family of comparing card games in which players wager over which hand is best according to that specific game's rules.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/racinggame.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/car.png" alt="racinggame"></div>
+          <div class="link-body">
+            <h3>Racing Game</h3>
+            <p>Drive your car and race.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/RL.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/RL.png" alt="rl"></div>
+          <div class="link-body">
+            <h3>rocket leage 2d</h3>
+            <p>The classic snake game where you eat apples and grow longer.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/sandbox.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/sand.png" alt="sandbox"></div>
+          <div class="link-body">
+            <h3>sandbox</h3>
+            <p>A creative sandbox game where you can build and explore fun features.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/shooter-sideview.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/ssv.png" alt="shooter (side-view)"></div>
+          <div class="link-body">
+            <h3>shooter (side-view)</h3>
+            <p>A side-view shooter game where you control a rectangle and fight against enemies.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow  ">→</div>
+        </a>
+        <a href="games/snake.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/snake.png" alt="snake"></div>
+          <div class="link-body">
+            <h3>snake</h3>
+            <p>The classic snake game where you eat apples and grow longer.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+          </a>
+          <a href="games/starfox.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/space.png" alt="star fox"></div>
+          <div class="link-body">
+            <h3>space invaders</h3>
+            <p>A classic arcade game where you defend against waves of aliens.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/tetris.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/tetris.png" alt="tetris"></div>
+          <div class="link-body">
+            <h3>tetris</h3>
+            <p>The classic tetris game where you fit falling blocks together.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/tetrismobile.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/TETm.png" alt="tetris (mobile)"></div>
+          <div class="link-body">
+            <h3>tetris (mobile)</h3>
+            <p>The classic tetris game optimized for mobile devices.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/the_thinning.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/tin.png" alt="the thinning"></div>
+          <div class="link-body">
+            <h3>the thinning</h3>
+            <p>A 2d open world game.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/toepen.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/Toep.png" alt="toepen"></div>
+          <div class="link-body">
+            <h3>toepen</h3>
+            <p>Toepen is a trick-taking Dutch card game for three to eight players, and is often played as a drinking game. Typically the number of players is 4.\.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/tower-defence.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/TD.png" alt="tower defence"></div>
+          <div class="link-body">
+            <h3>tower defence</h3>
+            <p>A classic tower defence game where you strategically place towers to defend against waves of enemies.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/tron.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/tron.png" alt="tron"></div>
+          <div class="link-body">
+            <h3>tron</h3>
+            <p>A classic arcade game where you race through a grid of lights.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/wavecomander.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/wave.png" alt="wave comander"></div>
+          <div class="link-body">
+            <h3>wave comander</h3>
+            <p>A top down shooter where you survive waves of enemies.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="games/zelda.html" class="link-card c-red">
+          <div class="link-icon"><img src="photos/zelda.png" alt="zelda"></div>
+          <div class="link-body">
+            <h3>zelda</h3>
+            <p>A classic adventure game where you explore a vast world and solve puzzles.</p>
+          </div>
+          <div class="link-pill">Play Now</div>
+          <div class="link-arrow">→</div>
+        </a>
+      </div>
+    </div>
+
+    <!-- Grafics -->
+    <div>
+      <div class="category-label" style="color: var(--blue);">🖼️ Grafics</div>
+      <div class="links-list">
+
+        <a href="graphics/CollorfulRings.html" class="link-card c-blue">
+          <div class="link-icon"><img src="photos/col.png" alt="rings"/></div>
+          <div class="link-body">
+            <h3>collor full rings</h3>
+            <p>collor full rings.</p>
+          </div>
+          <div class="link-pill">Play now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="graphics/connectoins.html" class="link-card c-blue">
+          <div class="link-icon"><img src="photos/con.png" alt="conections"/></div>
+          <div class="link-body">
+            <h3>conections</h3>
+            <p>simulated connections beteewn a multitude of points.</p>
+          </div>
+          <div class="link-pill">Play now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="graphics/conway-game-of-life.html" class="link-card c-blue">
+          <div class="link-icon"><img src="photos/conway.png" alt="conway"/></div>
+          <div class="link-body">
+            <h3>conway's game of life</h3>
+            <p>A cellular automaton that simulates the evolution of a grid of cells.</p>
+          </div>
+          <div class="link-pill">Play now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="graphics/hat.html" class="link-card c-blue">
+          <div class="link-icon"><img src="photos/hat.png" alt="hat"/></div>
+          <div class="link-body">
+            <h3>hat</h3>
+            <p>A simple hat.</p>
+          </div>
+          <div class="link-pill">Play now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="graphics/patroon.html" class="link-card c-blue">
+          <div class="link-icon"><img src="photos/mand.png" alt="mandelbrot set"/></div>
+          <div class="link-body">
+            <h3>mandelbrot set</h3>
+            <p>A visualization of the Mandelbrot set.</p>
+          </div>
+          <div class="link-pill">Play now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="graphics/midi-visualizer.html" class="link-card c-blue">
+          <div class="link-icon"><img src="photos/midi.png" alt="midi visualizer"/></div>
+          <div class="link-body">
+            <h3>midi visualizer</h3>
+            <p>A simple midi visualizer.</p>
+          </div>
+          <div class="link-pill">Play now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="graphics/RodsColorPattern.html" class="link-card c-blue">
+          <div class="link-icon"><img src="photos/rods.png" alt="rods color pattern"/></div>
+          <div class="link-body">
+            <h3>rods color pattern</h3>
+            <p>A simple rods color pattern effect.</p>
+          </div>
+          <div class="link-pill">Play now</div>
+          <div class="link-arrow">→</div>
+          </a>
+          <a href="graphics/slash.html" class="link-card c-blue">
+          <div class="link-icon"><img src="photos/slash.png" alt="slash"/></div>
+          <div class="link-body">
+            <h3>slash</h3>
+            <p>A random asortment of slashes.</p>
+          </div>
+          <div class="link-pill">Play now</div>
+          <div class="link-arrow">→</div>
+        </a>
+        <a href="graphics/Wave.html" class="link-card c-blue">
+          <div class="link-icon"><img src="photos/vawe.png" alt="wave"/></div>
+          <div class="link-body">
+            <h3>wave</h3>
+            <p>A simple wave effect.</p>
+          </div>
+          <div class="link-pill">Play now</div>
+          <div class="link-arrow">→</div>
+        </a>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- FOOTER -->
+  <footer>
+    <p>← <a href="index.html">Back to Home</a></p>
+  </footer>
+
+  <script>
+    const toggle = document.getElementById('themeToggle');
+    const html = document.documentElement;
+    const saved = localStorage.getItem('gz-theme');
+    if (saved) html.setAttribute('data-theme', saved);
+    toggle.addEventListener('click', () => {
+      const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      html.setAttribute('data-theme', next);
+      localStorage.setItem('gz-theme', next);
+    });
+  </script>
+</body>
+</html>

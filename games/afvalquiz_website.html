@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Afvalquiz — Spel & Antwoorden</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#10b981;--muted:#94a3b8;--glass:rgba(255,255,255,0.04)}
+    *{box-sizing:border-box}
+    body{font-family:Inter,Segoe UI,Helvetica,Arial; margin:0; padding:24px; background:linear-gradient(180deg,#07203a 0%,#041826 100%); color:#e6eef6}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+    h1{font-size:1.6rem;margin:0}
+    p.lead{margin:4px 0 0;color:var(--muted)}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
+    .card{background:var(--card);padding:14px;border-radius:12px;box-shadow:0 6px 20px rgba(2,6,23,0.6)}
+    .section-title{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+    .q{padding:10px;border-radius:8px;background:var(--glass);margin-bottom:8px}
+    .meta{font-size:0.85rem;color:var(--muted)}
+    .choices{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+    button.option{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px;border-radius:8px;text-align:left;color:inherit;cursor:pointer}
+    button.option.correct{border-color:rgba(16,185,129,0.2);box-shadow:inset 0 0 0 2px rgba(16,185,129,0.06)}
+    .answer{margin-top:8px;padding:8px;border-radius:8px;background:rgba(0,0,0,0.25);font-size:0.95rem}
+    .sassy{color:#ffd166;font-style:italic}
+    .controls{display:flex;gap:8px;flex-wrap:wrap}
+    .tiny{font-size:0.85rem;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,0.04);border:none;color:var(--muted);cursor:pointer}
+    footer{margin-top:18px;color:var(--muted);font-size:0.9rem}
+    .hidden{display:none}
+    .toggle-all{margin-left:auto}
+    .chip{background:rgba(255,255,255,0.03);padding:6px 8px;border-radius:999px;font-size:0.8rem}
+    @media (max-width:520px){body{padding:12px}}
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Afvalquiz — Vragen & Antwoorden</h1>
+      <p class="lead">50 vragen over afval, gesorteerd op moeilijkheid en met antwoordtypes.</p>
+    </div>
+    <div class="chip">Print-friendly: Kopieer deze pagina</div>
+  </header>
+
+  <div class="controls" style="margin-bottom:12px">
+    <button class="tiny" id="showAll">Toon alle antwoorden</button>
+    <button class="tiny" id="hideAll">Verberg alle antwoorden</button>
+    <button class="tiny toggle-all" id="shuffle">Schud vragen</button>
+  </div>
+
+  <main class="grid">
+    <section class="card" id="easy">
+      <div class="section-title"><strong>Makkelijk</strong><span class="meta">(meerkeuze, waar/niet waar, open)</span></div>
+      <!-- makkelijke vragen komen hier -->
+      <div id="easyList"></div>
+    </section>
+
+    <section class="card" id="medium">
+      <div class="section-title"><strong>Gemiddeld</strong><span class="meta">(meerkeuze, waar/niet waar, open, invul)</span></div>
+      <div id="mediumList"></div>
+    </section>
+
+    <section class="card" id="hard">
+      <div class="section-title"><strong>Moeilijk</strong><span class="meta">(meerkeuze, waar/niet waar, open, invul)</span></div>
+      <div id="hardList"></div>
+    </section>
+  </main>
+
+  <footer>
+    <div>Tip: gebruik de knoppen bij elke vraag om antwoorden te tonen of te verbergen. {Ja, ik zit er met een vergrootglas bovenop.}</div>
+  </footer>
+
+  <script>
+  // Data: vraag, type, opties (bij meerkeuze), antwoord (tekst), sassy comment
+  const questions = {
+    easy: [
+      {q:'In welke bak hoort plastic verpakkingsmateriaal?', type:'mc', opts:['Papierbak','PMD-bak','Glasbak'], ans:'PMD-bak', sassy:'{Plastic in de PMD — niet in je sokkenkast.}'},
+      {q:'Welke kleur container hoort bij GFT?', type:'mc', opts:['Groen','Blauw','Rood'], ans:'Groen', sassy:'{Groen, want planten en rotzooi horen samen.}'},
+      {q:'Mag je bananenschillen bij GFT doen?', type:'mc', opts:['Ja','Nee'], ans:'Ja', sassy:'{Ja — bananen zijn de VIP-gasten van de compost.}'},
+      {q:'Waar hoort glas?', type:'mc', opts:['Glasbak','Restafval','Papierbak'], ans:'Glasbak', sassy:'{In de glasbak, niet in je vogelkooi.}'},
+      {q:'Wat is zwerfafval?', type:'mc', opts:['Afval dat rondzwerft in de natuur','Afval in je prullenbak','Afval in de badkamer'], ans:'Afval dat rondzwerft in de natuur', sassy:'{Zwerfafval: niet welkom op het wereldfeest.}'},
+      {q:'Papier mag altijd bij het oud papier. (Waar/Niet waar)', type:'tf', ans:'Niet waar', sassy:'{Soms is het vies of vet — dan mag het niet.}'},
+      {q:'Batterijen mogen in het restafval. (Waar/Niet waar)', type:'tf', ans:'Niet waar', sassy:'{Nee, batterijen zijn mini-bommetjes — speciale inzameling.}'},
+      {q:'Een blikje hoort bij PMD. (Waar/Niet waar)', type:'tf', ans:'Waar', sassy:'{Blik hoort bij PMD — glimmende metal buddies.}'},
+      {q:'Noem één ding dat je kunt hergebruiken.', type:'open', ans:'Een waterfles (hergebruiken in plaats van weggooien).', sassy:'{Gebruik die fles opnieuw en red jezelf van single-use schuldgevoel.}'},
+      {q:'Wat moet je doen met je afval als de bak vol is?', type:'open', ans:'Wacht op de volgende inzameling of breng het naar het recyclingpunt.', sassy:'{Of leer toveren, maar breng het liever naar de vuilstort.}'}
+    ],
+    medium: [
+      {q:'Wat gebeurt er met glas als het gerecycled is?', type:'mc', opts:['Het wordt nieuw glas','Het wordt papier','Het wordt compost'], ans:'Het wordt nieuw glas', sassy:'{Glas wordt glas — simpel maar doeltreffend.}'},
+      {q:'Mag een pizzadoos altijd bij het papier?', type:'mc', opts:['Ja','Nee, alleen als hij schoon is','Nooit'], ans:'Nee, alleen als hij schoon is', sassy:'{Vet is de vijand van papierrecycling.}'},
+      {q:'Wat hoort er in PMD?', type:'mc', opts:['Plastic, metaal, drankkartons','Glas','Hout'], ans:'Plastic, metaal, drankkartons', sassy:'{PMD is de mix-tape van verpakkingen.}'},
+      {q:'Waar hoort een kapotte tandenborstel?', type:'mc', opts:['Plastic bak','Restafval','PMD'], ans:'Restafval', sassy:'{In de restbak — helaas geen hergebruik voor die borstel.}'},
+      {q:'Mag aluminiumfolie in de plasticbak?', type:'mc', opts:['Ja','Nee','Alleen als het gekleurd is'], ans:'Nee', sassy:'{Folie is sluw; check lokale regels.}'},
+      {q:'Porselein mag in de glasbak. (Waar/Niet waar)', type:'tf', ans:'Niet waar', sassy:'{Porselein heeft z’n eigen hoofdje — anders breekt het je recycling.}'},
+      {q:'Een glazen fles kun je eindeloos recyclen. (Waar/Niet waar)', type:'tf', ans:'Waar', sassy:'{In theorie ja — glas is recycletalent.}'},
+      {q:'Textiel hoort bij het restafval. (Waar/Niet waar)', type:'tf', ans:'Niet waar', sassy:'{Textiel kan vaak naar textielcontainer of kringloop.}'},
+      {q:'Waarom is afval scheiden belangrijk?', type:'open', ans:'Het zorgt dat materialen opnieuw gebruikt kunnen worden en vermindert verbranding en vervuiling.', sassy:'{Scheiding = seconde kans voor spullen.}'},
+      {q:'Wat is upcyclen?', type:'open', ans:'Oude materialen omvormen tot iets van hogere waarde of functie.', sassy:'{Upcyclen: verslaafd raken aan creatief hergebruik.}'},
+      {q:'Noem twee manieren waarop je zelf minder afval kunt maken.', type:'open', ans:'Herbruikbare fles gebruiken en spullen repareren in plaats van weggooien.', sassy:'{Klinkt simpel, toch? Doe het gewoon.}'},
+      {q:'Wat gebeurt er als plastic in de zee terechtkomt?', type:'open', ans:'Het veroorzaakt vervuiling, schade aan dieren en breekt op in microplastics.', sassy:'{De zee is geen afvaleiland, helaas.}'},
+      {q:'Wat moet je doen met oude elektronica?', type:'open', ans:'Inleveren bij speciaal inzamelpunt of terug naar winkel voor recycling.', sassy:'{Elektronica is geen prullenbak-hongerige gast.}'},
+      {q:'Een circulaire economie betekent dat producten steeds opnieuw worden ___ .', type:'fill', ans:'gebruikt / hergebruikt', sassy:'{Rondjes draaien — maar dan goed voor de planeet.}'}
+    ],
+    hard: [
+      {q:'Hoeveel jaar duurt het ongeveer voordat een plastic fles afbreekt?', type:'mc', opts:['10 jaar','50 jaar','450 jaar'], ans:'450 jaar', sassy:'{Langer dan je wiskundewoordenlijst.}'},
+      {q:'Hoeveel procent van een metalen blikje kan worden hergebruikt?', type:'mc', opts:['10%','50%','100%'], ans:'100%', sassy:'{Metalen blikjes zijn recycling-superhelden.}'},
+      {q:'Wat is microplastic?', type:'mc', opts:['Superklein plastic','Een nieuw soort speelgoed','Een soort textielvezel'], ans:'Superklein plastic', sassy:'{Klein maar dodelijk voor ecosysteem-feestjes.}'},
+      {q:'Waar hoort een melkpak eigenlijk?', type:'mc', opts:['Papierbak','PMD','Restafval'], ans:'Papierbak (soms bij PMD afhankelijk van lokale regels)', sassy:'{Check lokaal — melkpakken zijn dubbelgangers.}'},
+      {q:'Wat is fast-fashion?', type:'mc', opts:['Kleding die snel doorgeeft','Goedkope kleding die veel vervuiling veroorzaakt','Kleding die snel droogt'], ans:'Goedkope kleding die veel vervuiling veroorzaakt', sassy:'{Fast-fashion = mode met verborgen kosten.}'},
+      {q:'Medicijnen mogen gewoon door de wc gespoeld worden. (Waar/Niet waar)', type:'tf', ans:'Niet waar', sassy:'{Zeker niet — breng naar apotheek.}'},
+      {q:'Plastic soep is vooral een probleem in de Atlantische Oceaan. (Waar/Niet waar)', type:'tf', ans:'Niet waar', sassy:'{Het is wereldwijd — geen oceaan is veilig.}'},
+      {q:'Een composthoop werkt alleen met warmte. (Waar/Niet waar)', type:'tf', ans:'Niet waar', sassy:'{Temperatuur helpt, maar veel factoren spelen mee.}'},
+      {q:'Waarom is fast-fashion slecht voor het milieu?', type:'open', ans:'Het gebruikt veel grondstoffen, veroorzaakt afval en heeft vaak slechte arbeidsomstandigheden.', sassy:'{Snel, goedkoop, smerig — letterlijk.}'},
+      {q:'Wat zijn de gevolgen van plastic soep?', type:'open', ans:'Dieren sterven, voedselketens raken vervuild en microplastics komen in voedsel en water.', sassy:'{Niet precies het soort soep dat je wilt eten.}'},
+      {q:'Hoe kan je thuis compost maken?', type:'open', ans:'Meng groente- en tuinafval, houd het vochtig en luchtig, en draai het af en toe om.', sassy:'{Het stinkt minder dan je denkt — en meer als je vergeet te draaien.}'},
+      {q:'Wat gebeurt er met oude metalen tijdens recycling?', type:'open', ans:'Ze worden gesmolten en gebruikt om nieuwe metalen producten te maken.', sassy:'{Smelt en herrijs — metal reborn.}'},
+      {q:'Wat is het verschil tussen recyclen en hergebruiken?', type:'open', ans:'Hergebruiken gebruikt een product opnieuw; recyclen verwerkt het tot grondstof om iets nieuws te maken.', sassy:'{Repareren is liefde; recyclen is recycling.}'},
+      {q:'Waarom mag porselein niet in de glasbak?', type:'open', ans:'Porselein heeft een ander smeltpunt en verontreinigd het glas.', sassy:'{Porselein is diva — niet hetzelfde als simpeler glas.}'},
+      {q:'Noem een nadeel van restafval verbranden.', type:'open', ans:'Emissies en energieverlies van materialen die anders gerecycled konden worden.', sassy:'{Verbranding is niet de eindbestemming die we willen.}'},
+      {q:'Wat moet je doen met kapotte batterijen?', type:'open', ans:'Inleveren bij speciaal inzamelpunt of winkel, niet bij restafval.', sassy:'{Batterijen terugbrengen — geef ze pensioen.}'},
+      {q:'De plastic soep ontstaat door plastic dat afbreekt tot ______.', type:'fill', ans:'microplastics', sassy:'{Kleine deeltjes, grote problemen.}'},
+      {q:'Het apparaat dat plastic samendrukt heet een ________.', type:'fill', ans:'balenpers (of persbalenmachine)', sassy:'{Balenpers — de knuffelmachine voor plastic.}'},
+      {q:'Wat is een circulaire economie, en waarom is het belangrijk?', type:'long', ans:'Een systeem waarin materialen en producten zo lang mogelijk worden hergebruikt, gerepareerd of gerecycled om afval en hulpbronnenverbruik te verminderen.', sassy:'{Minder weggooien, meer herscheppen — ja graag.}'},
+      {q:'Hoe draagt minder afval produceren bij aan klimaatverandering?', type:'long', ans:'Minder productie betekent minder energie en minder uitstoot tijdens productie, transport en verwerking, wat de CO2-uitstoot vermindert.', sassy:'{Kleine acties, grote klimaat-impact.}'},
+      {q:'Waarom is textielafval zo’n groot probleem?', type:'long', ans:'Omdat veel kleding moeilijk recyclebaar is, gemaakt van gemengde materialen en snel wordt weggegooid.', sassy:'{Shop minder, draag vaker.}'}
+    ]
+  };
+
+  function renderList(containerId, list){
+    const container = document.getElementById(containerId);
+    container.innerHTML = '';
+    list.forEach((item, idx)=>{
+      const div = document.createElement('div');
+      div.className='q';
+      let html = `<div><strong>Q${idx+1}:</strong> ${item.q}</div>`;
+      if(item.type==='mc'){
+        html += '<div class="choices">';
+        item.opts.forEach(opt=>{
+          const correct = (opt===item.ans) ? ' correct' : '';
+          html += `<button class="option${correct}" disabled>${opt}</button>`;
+        });
+        html += '</div>';
+      }
+      if(item.type==='tf'){
+        html += `<div class="choices"><button class="option" disabled>Waar</button><button class="option" disabled>Niet waar</button></div>`;
+      }
+      if(item.type==='open' || item.type==='fill' || item.type==='long'){
+        html += `<div class="meta">Antwoord (voorbeeld):</div>`;
+      }
+
+      html += `<div class="answer hidden">${item.ans} <div class="sassy">${item.sassy}</div></div>`;
+      div.innerHTML = html;
+
+      // Toggle button
+      const toggle = document.createElement('button');
+      toggle.textContent='Toon / verberg antwoord';
+      toggle.className='tiny';
+      toggle.style.marginTop='8px';
+      toggle.addEventListener('click', ()=>{
+        const a = div.querySelector('.answer');
+        a.classList.toggle('hidden');
+      });
+      div.appendChild(toggle);
+      container.appendChild(div);
+    });
+  }
+
+  // initial render
+  renderList('easyList', questions.easy);
+  renderList('mediumList', questions.medium);
+  renderList('hardList', questions.hard);
+
+  document.getElementById('showAll').addEventListener('click', ()=>{
+    document.querySelectorAll('.answer').forEach(a=>a.classList.remove('hidden'));
+  });
+  document.getElementById('hideAll').addEventListener('click', ()=>{
+    document.querySelectorAll('.answer').forEach(a=>a.classList.add('hidden'));
+  });
+  document.getElementById('shuffle').addEventListener('click', ()=>{
+    // simple shuffle per category
+    ['easy','medium','hard'].forEach(cat=>{
+      questions[cat]=questions[cat].sort(()=>Math.random()-0.5);
+    });
+    renderList('easyList', questions.easy);
+    renderList('mediumList', questions.medium);
+    renderList('hardList', questions.hard);
+  });
+  </script>
+</body>
+</html>

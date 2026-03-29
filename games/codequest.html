@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CodeQuest: The Lost Kingdom</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap');
+  :root {
+    --bg:#080b14;--surface:#0f1320;--surface2:#151c2e;--border:rgba(99,102,241,0.18);
+    --purple:#818cf8;--purple-dark:#6366f1;--blue:#60a5fa;--green:#34d399;
+    --yellow:#fbbf24;--red:#f87171;--text:#e2e8f0;--muted:#94a3b8;--code-bg:#0a0d16;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{background:var(--bg);color:var(--text);font-family:'Space Grotesk',system-ui,sans-serif;min-height:100vh;}
+
+  /* TITLE */
+  #title-screen{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2rem;text-align:center;background:radial-gradient(ellipse 80% 60% at 50% -10%,rgba(99,102,241,0.25) 0%,transparent 60%),radial-gradient(ellipse 50% 40% at 80% 100%,rgba(96,165,250,0.1) 0%,transparent 50%),var(--bg);}
+  .eyebrow{font-size:.7rem;font-weight:700;letter-spacing:4px;color:var(--purple);text-transform:uppercase;margin-bottom:1rem;opacity:.8;}
+  .game-title{font-size:clamp(3rem,10vw,5.5rem);font-weight:800;line-height:1;background:linear-gradient(135deg,#fff 30%,var(--purple) 80%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin-bottom:.4rem;}
+  .game-sub{font-size:clamp(.8rem,2vw,1rem);color:var(--blue);letter-spacing:3px;text-transform:uppercase;font-weight:600;margin-bottom:3rem;}
+  .story-card{max-width:560px;background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:2rem;margin-bottom:2.5rem;font-size:1rem;line-height:1.85;color:#c8d3e8;text-align:left;position:relative;overflow:hidden;}
+  .story-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--purple-dark),var(--blue));}
+  .story-card em{color:var(--purple);font-style:normal;font-weight:700;}
+  .meta-tags{display:flex;gap:.5rem;flex-wrap:wrap;justify-content:center;margin-bottom:2rem;}
+  .tag{background:rgba(99,102,241,.1);border:1px solid rgba(99,102,241,.25);color:var(--purple);font-size:.75rem;font-weight:700;padding:.3rem .8rem;border-radius:99px;letter-spacing:.5px;}
+  .start-btn{font-family:'Space Grotesk',sans-serif;font-size:1rem;font-weight:700;padding:1rem 3rem;background:linear-gradient(135deg,var(--purple-dark),#4338ca);color:#fff;border:none;border-radius:14px;cursor:pointer;box-shadow:0 0 0 1px rgba(99,102,241,.4),0 8px 32px rgba(99,102,241,.35);transition:transform .15s,box-shadow .2s;}
+  .start-btn:hover{transform:translateY(-3px);box-shadow:0 0 0 1px rgba(99,102,241,.6),0 12px 40px rgba(99,102,241,.5);}
+
+  /* GAME */
+  #game-screen{display:none;min-height:100vh;max-width:860px;margin:0 auto;padding:1.5rem 1.5rem 4rem;}
+  .game-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:2rem;padding:1rem 1.25rem;background:var(--surface);border:1px solid var(--border);border-radius:14px;flex-wrap:wrap;gap:1rem;}
+  .ch-tag{font-size:.65rem;font-weight:700;color:var(--purple);letter-spacing:2px;text-transform:uppercase;margin-bottom:.3rem;}
+  .ch-title{font-size:.9rem;font-weight:700;color:var(--text);}
+  .step-dots{display:flex;gap:6px;align-items:center;}
+  .step-dot{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.1);transition:all .3s;}
+  .step-dot.done{background:var(--purple-dark);}
+  .step-dot.active{background:var(--purple);box-shadow:0 0 8px var(--purple);width:24px;border-radius:4px;}
+  .xp-row{display:flex;align-items:center;gap:.75rem;}
+  .xp-track{width:120px;height:8px;background:rgba(255,255,255,.06);border-radius:99px;overflow:hidden;}
+  .xp-fill{height:100%;width:0%;background:linear-gradient(90deg,var(--purple-dark),var(--purple));border-radius:99px;transition:width .7s cubic-bezier(.4,0,.2,1);}
+  .xp-text{font-size:.8rem;font-weight:700;color:var(--purple);min-width:52px;}
+
+  /* Scene */
+  .scene-wrap{background:var(--surface);border:1px solid var(--border);border-radius:20px;overflow:hidden;margin-bottom:1.25rem;}
+  .scene-banner{background:linear-gradient(135deg,rgba(99,102,241,.12),rgba(96,165,250,.08));border-bottom:1px solid var(--border);padding:1.5rem 2rem;display:flex;align-items:center;gap:1.25rem;}
+  .scene-icon{font-size:2.8rem;flex-shrink:0;filter:drop-shadow(0 0 12px rgba(99,102,241,.4));}
+  .scene-loc{font-size:.65rem;font-weight:700;color:var(--blue);letter-spacing:2px;text-transform:uppercase;margin-bottom:.3rem;}
+  .scene-name{font-size:1.2rem;font-weight:800;color:var(--text);}
+  .scene-body{padding:1.75rem 2rem;}
+  .story-text{font-size:1rem;line-height:1.85;color:#c0cce0;margin-bottom:1.5rem;}
+  .story-text strong{color:var(--purple);}
+  .story-text em{color:#aac4e8;font-style:normal;}
+  .story-text code,.concept-box code{font-family:'JetBrains Mono',monospace;font-size:.85em;background:rgba(99,102,241,.12);border:1px solid rgba(99,102,241,.2);border-radius:5px;padding:1px 6px;color:#c4b5fd;}
+  .concept-pill{display:inline-block;background:linear-gradient(135deg,rgba(99,102,241,.2),rgba(96,165,250,.1));border:1px solid rgba(99,102,241,.3);color:var(--purple);font-size:.72rem;font-weight:800;padding:.3rem .8rem;border-radius:99px;letter-spacing:1px;text-transform:uppercase;margin-bottom:.75rem;}
+  .concept-box{background:var(--code-bg);border:1px solid rgba(99,102,241,.2);border-left:3px solid var(--purple-dark);border-radius:0 12px 12px 0;padding:1.25rem 1.5rem;font-size:.9rem;line-height:1.85;color:#9bb5d8;}
+  .code-block{display:block;background:var(--code-bg);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:.85rem 1.1rem;margin:.6rem 0;font-family:'JetBrains Mono',monospace;font-size:.82rem;line-height:1.7;color:#c4b5fd;white-space:pre;overflow-x:auto;}
+
+  /* Challenge */
+  .chal-wrap{background:var(--surface);border:1px solid rgba(251,191,36,.15);border-radius:20px;overflow:hidden;}
+  .chal-hdr{background:linear-gradient(135deg,rgba(251,191,36,.08),rgba(251,191,36,.03));border-bottom:1px solid rgba(251,191,36,.12);padding:1rem 2rem;display:flex;align-items:center;gap:.6rem;}
+  .chal-label{font-size:.65rem;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--yellow);}
+  .xp-badge{margin-left:auto;font-size:.7rem;font-weight:700;color:var(--yellow);background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.25);padding:.2rem .6rem;border-radius:99px;}
+  .chal-body{padding:1.5rem 2rem;}
+  .chal-q{font-size:1rem;line-height:1.75;color:var(--text);margin-bottom:1.25rem;white-space:pre-line;}
+  .code-chal{display:block;background:var(--code-bg);border:1px solid rgba(255,255,255,.07);border-left:3px solid rgba(251,191,36,.4);border-radius:0 12px 12px 0;padding:1rem 1.25rem;margin:.75rem 0 1.25rem;font-family:'JetBrains Mono',monospace;font-size:.82rem;line-height:1.75;color:#c8d8f0;white-space:pre;overflow-x:auto;}
+  .opts-grid{display:grid;grid-template-columns:1fr 1fr;gap:.75rem;margin-bottom:1rem;}
+  @media(max-width:520px){.opts-grid{grid-template-columns:1fr;}}
+  .opt-btn{background:rgba(255,255,255,.03);border:1.5px solid rgba(255,255,255,.1);border-radius:12px;padding:1rem 1.1rem;color:var(--text);font-size:.9rem;font-family:'Space Grotesk',sans-serif;cursor:pointer;text-align:left;line-height:1.45;transition:all .18s;display:flex;align-items:flex-start;gap:.65rem;}
+  .opt-letter{background:rgba(255,255,255,.07);border-radius:6px;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:.7rem;font-weight:800;flex-shrink:0;margin-top:1px;transition:all .18s;}
+  .opt-btn:hover:not(:disabled){background:rgba(99,102,241,.1);border-color:var(--purple);transform:translateY(-2px);}
+  .opt-btn:hover:not(:disabled) .opt-letter{background:var(--purple-dark);color:#fff;}
+  .opt-btn.correct{background:rgba(52,211,153,.1);border-color:var(--green);}
+  .opt-btn.correct .opt-letter{background:var(--green);color:#0f2419;}
+  .opt-btn.wrong{background:rgba(248,113,113,.08);border-color:var(--red);}
+  .opt-btn.wrong .opt-letter{background:var(--red);color:#2a0a0a;}
+  .opt-btn:disabled{cursor:default;transform:none;}
+  .feedback{display:none;border-radius:12px;padding:1rem 1.25rem;font-size:.95rem;line-height:1.75;margin-top:.75rem;}
+  .feedback.show{display:block;}
+  .feedback.ok{background:rgba(52,211,153,.08);border:1px solid rgba(52,211,153,.3);color:#a7f3d0;}
+  .feedback.nope{background:rgba(248,113,113,.08);border:1px solid rgba(248,113,113,.25);color:#fecaca;}
+  .cont-btn{display:none;margin-top:1.25rem;font-family:'Space Grotesk',sans-serif;font-size:.9rem;font-weight:700;padding:.85rem 2rem;background:linear-gradient(135deg,#059669,#10b981);color:#fff;border:none;border-radius:12px;cursor:pointer;box-shadow:0 4px 18px rgba(16,185,129,.3);transition:transform .15s;}
+  .cont-btn:hover{transform:translateY(-2px);}
+  .cont-btn.show{display:inline-block;}
+
+  /* END */
+  #end-screen{display:none;min-height:100vh;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:3rem 2rem;background:radial-gradient(ellipse 70% 50% at 50% 0%,rgba(99,102,241,.2) 0%,transparent 55%),var(--bg);}
+  .trophy{font-size:6rem;margin-bottom:1.5rem;filter:drop-shadow(0 0 24px rgba(251,191,36,.5));}
+  .end-title{font-size:clamp(1.5rem,5vw,2.5rem);font-weight:800;background:linear-gradient(135deg,#fff,var(--yellow));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin-bottom:.5rem;}
+  .end-sub{font-size:1rem;color:var(--muted);margin-bottom:2rem;}
+  .stats-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;max-width:460px;width:100%;margin-bottom:2rem;}
+  @media(max-width:400px){.stats-grid{grid-template-columns:1fr;}}
+  .stat-box{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:1.25rem 1rem;display:flex;flex-direction:column;align-items:center;gap:.4rem;}
+  .stat-val{font-size:1.8rem;font-weight:800;color:var(--purple);}
+  .stat-lbl{font-size:.7rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:1px;}
+  .rank-badge{display:inline-flex;align-items:center;gap:.6rem;background:linear-gradient(135deg,rgba(99,102,241,.15),rgba(96,165,250,.08));border:1px solid rgba(99,102,241,.3);border-radius:14px;padding:.85rem 1.5rem;font-size:1.1rem;font-weight:800;color:var(--text);margin-bottom:2rem;}
+  .concepts-wrap{display:flex;flex-wrap:wrap;gap:.6rem;justify-content:center;margin-bottom:2.5rem;}
+  .c-earned{background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.3);color:#6ee7b7;padding:.4rem 1rem;border-radius:99px;font-size:.82rem;font-weight:700;}
+  .replay-btn{font-family:'Space Grotesk',sans-serif;font-size:.95rem;font-weight:700;padding:1rem 2.5rem;background:linear-gradient(135deg,var(--purple-dark),#4338ca);color:#fff;border:none;border-radius:14px;cursor:pointer;box-shadow:0 0 0 1px rgba(99,102,241,.3),0 8px 28px rgba(99,102,241,.3);transition:transform .15s;}
+  .replay-btn:hover{transform:translateY(-2px);}
+</style>
+</head>
+<body>
+
+<!-- TITLE -->
+<div id="title-screen">
+  <div class="eyebrow">⚡ An Interactive Coding Adventure</div>
+  <div class="game-title">CodeQuest</div>
+  <div class="game-sub">The Lost Kingdom</div>
+  <div class="story-card">
+    The ancient Kingdom of <em>Syntaxia</em> once ran on <em>magic code</em>. Then the <em>Bug Witch</em> struck — scrambling variables, breaking loops, corrupting functions, and hiding bugs across the land.<br><br>
+    The kingdom's systems are failing. Its people need a <em>Code Hero</em> who can read broken spells, debug chaos, and restore order. That hero is <strong style="color:#e2e8f0">you</strong>.
+  </div>
+  <div class="meta-tags">
+    <span class="tag">📦 Variables & Data Types</span>
+    <span class="tag">🔁 Loops & Conditionals</span>
+    <span class="tag">🛠️ Functions</span>
+    <span class="tag">🐛 Debugging</span>
+    <span class="tag">5 Chapters · 400 XP</span>
+  </div>
+  <button class="start-btn" onclick="startGame()">▶&nbsp; Start Your Quest</button>
+</div>
+
+<!-- GAME -->
+<div id="game-screen">
+  <div class="game-header">
+    <div>
+      <div class="ch-tag" id="hdr-ch">Chapter 1 of 5</div>
+      <div class="ch-title" id="hdr-title">Loading…</div>
+    </div>
+    <div class="step-dots" id="step-dots"></div>
+    <div class="xp-row">
+      <span style="font-size:1rem">⚡</span>
+      <div class="xp-track"><div class="xp-fill" id="xp-fill"></div></div>
+      <span class="xp-text" id="xp-text">0 XP</span>
+    </div>
+  </div>
+
+  <div class="scene-wrap">
+    <div class="scene-banner">
+      <span class="scene-icon" id="s-icon">🏰</span>
+      <div>
+        <div class="scene-loc" id="s-loc"></div>
+        <div class="scene-name" id="s-name"></div>
+      </div>
+    </div>
+    <div class="scene-body">
+      <div class="story-text" id="s-story"></div>
+      <div class="concept-pill" id="s-pill"></div>
+      <div class="concept-box" id="s-concept"></div>
+    </div>
+  </div>
+
+  <div class="chal-wrap">
+    <div class="chal-hdr">
+      <span>⚡</span>
+      <span class="chal-label">Challenge</span>
+      <span class="xp-badge" id="xp-badge">+80 XP</span>
+    </div>
+    <div class="chal-body">
+      <div class="chal-q" id="c-q"></div>
+      <div class="opts-grid" id="c-opts"></div>
+      <div class="feedback" id="c-fb"></div>
+      <button class="cont-btn" id="c-next" onclick="nextScene()">Continue Quest →</button>
+    </div>
+  </div>
+</div>
+
+<!-- END -->
+<div id="end-screen">
+  <div class="trophy">🏆</div>
+  <div class="end-title">Kingdom Restored!</div>
+  <div class="end-sub">You defeated the Bug Witch and saved Syntaxia.</div>
+  <div class="stats-grid">
+    <div class="stat-box"><div class="stat-val" id="e-xp">0</div><div class="stat-lbl">XP Earned</div></div>
+    <div class="stat-box"><div class="stat-val" id="e-pct">0%</div><div class="stat-lbl">Accuracy</div></div>
+    <div class="stat-box"><div class="stat-val" id="e-str">0</div><div class="stat-lbl">Best Streak 🔥</div></div>
+  </div>
+  <div class="rank-badge" id="e-rank">🌟 Loading…</div>
+  <div class="concepts-wrap">
+    <div class="c-earned">✅ Variables & Data Types</div>
+    <div class="c-earned">✅ Loops</div>
+    <div class="c-earned">✅ Conditionals</div>
+    <div class="c-earned">✅ Functions</div>
+    <div class="c-earned">✅ Debugging</div>
+  </div>
+  <button class="replay-btn" onclick="restartGame()">🔄 Play Again</button>
+</div>
+
+<script>
+const SCENES = [
+  {
+    icon:"🏰", loc:"The Royal Vault", name:"Data Type Disaster",
+    story:`You arrive at the royal vault. The door runs a spell checking a <strong>secret passcode</strong> — a number stored in a variable called <code>vault_code</code>.<br><br>The Bug Witch got here first. She tampered with the value, and now the vault won't open even though the number <em>looks</em> the same. Figure out what she changed.`,
+    pill:"📦 Variables & Data Types",
+    concept:`A <strong>variable</strong> stores a value under a name so you can use it later:<br><br><code>vault_code = 1337</code> &nbsp;← stores the number 1337<br><br>But <strong>data types matter</strong>:<br><ul style="margin:.5rem 0 0 1.2rem;line-height:2.2"><li><code>1337</code> → integer (a number you can do math with)</li><li><code>"1337"</code> → string (text — even if it looks like a number)</li></ul><br>They're different types, so <code>vault_code == 1337</code> fails when vault_code is <code>"1337"</code>.`,
+    q:`The vault door checks:\n    if vault_code == 1337:\n        open_door()\n\nThe Bug Witch changed the variable to:\n    vault_code = "1337"\n\nYou still see "1337" on the screen — so why won't the door open?`,
+    opts:[
+      {l:"A",t:`"1337" is a string (text), not an integer — different types, so the equality check fails`,c:true},
+      {l:"B",t:`vault_code is a reserved keyword and can't store numbers`,c:false},
+      {l:"C",t:`1337 is too large a value to compare using ==`,c:false},
+      {l:"D",t:`The door spell requires two variables, not one`,c:false},
+    ],
+    okFb:`✅ <strong>Exactly.</strong> Quotes turn 1337 into the text "1337". The check <code>vault_code == 1337</code> compares a string to an integer — different types, returns False. Remove the quotes and the vault swings open!`,
+    noFb:`❌ <strong>Look at the quotes.</strong> In code, wrapping a value in quotes makes it a <strong>string</strong> (text), not a number. The vault checks for the integer 1337, but now it's comparing to the string "1337" — different types, so it fails.`,
+    xp:80
+  },
+  {
+    icon:"🌲", loc:"The Enchanted Forest", name:"Loop of the Lost Lanterns",
+    story:`Deep in the Enchanted Forest, <strong>100 magic lanterns</strong> have gone dark. A re-lighting spell should activate each one in sequence. But the Bug Witch broke the <strong>loop</strong>.<br><br><em>"Without a loop,"</em> the wizard groans, <em>"you'd write the same line 100 times. That's not coding — that's suffering."</em>`,
+    pill:"🔁 Loops & Conditionals",
+    concept:`A <strong>for loop</strong> repeats an action a set number of times:<br><br><span class="code-block">for i in range(100):\n    light_lantern(i)</span><code>range(100)</code> generates numbers 0–99, so the loop runs 100 times. <code>i</code> tracks which lantern you're on.<br><br><strong>Conditionals</strong> add decision-making:<br><span class="code-block">if i % 2 == 0:\n    light_brighter(i)  # even lanterns only</span>`,
+    q:`The forest spell should light 100 lanterns — but only 5 are glowing.\nHere's the broken code:`,
+    code:`for i in range(5):\n    light_lantern(i)\n\n# Expected: 100 lanterns lit\n# Actual:   5 lanterns lit`,
+    opts:[
+      {l:"A",t:`range(5) should be range(100) — the loop only runs 5 times right now`,c:true},
+      {l:"B",t:`The variable i needs to start at 1, not 0`,c:false},
+      {l:"C",t:`light_lantern() needs two arguments, not one`,c:false},
+      {l:"D",t:`You need a while loop here instead of a for loop`,c:false},
+    ],
+    okFb:`✅ <strong>Correct!</strong> <code>range(5)</code> produces [0,1,2,3,4] — only 5 steps. Swap it for <code>range(100)</code> and the loop runs 100 times. All the lanterns blaze to life and the forest glows again!`,
+    noFb:`❌ <strong>Check the range value.</strong> <code>range()</code> controls how many times the loop runs. <code>range(5)</code> = 5 iterations. To light 100 lanterns, you need <code>range(100)</code>.`,
+    xp:80
+  },
+  {
+    icon:"🌉", loc:"The Riddle Bridge", name:"The Backwards Gate",
+    story:`A stone bridge spans a deep chasm. A <strong>guard spell</strong> checks whether travellers carry a royal seal. Sealed travellers cross; unsealed ones are turned back.<br><br>But lately it's reversed — people with seals get blocked while impostors walk right through. The Bug Witch flipped the logic inside the <strong>conditional</strong>.`,
+    pill:"🔀 Conditionals (if / else)",
+    concept:`A <strong>conditional</strong> runs different code based on whether something is True or False:<br><br><span class="code-block">if has_seal == True:\n    allow_crossing()\nelse:\n    turn_back()</span>Logic bugs are sneaky — the code doesn't crash, it just does the <em>opposite</em> of what you want. Common Bug Witch tricks:<br><ul style="margin:.5rem 0 0 1.2rem;line-height:2.2"><li>Flip <code>True</code> → <code>False</code></li><li>Swap <code>&gt;</code> for <code>&lt;</code></li><li>Use <code>!=</code> instead of <code>==</code></li></ul>`,
+    q:`You have the royal seal. The current bridge spell is:`,
+    code:`has_seal = True   # you have the seal\n\nif has_seal == False:\n    allow_crossing()\nelse:\n    turn_back()\n\n# What happens to you?`,
+    opts:[
+      {l:"A",t:`You get turned back — the condition is flipped, so the else branch runs`,c:true},
+      {l:"B",t:`You cross safely — True satisfies the if condition`,c:false},
+      {l:"C",t:`The spell crashes — you can't compare a bool to False`,c:false},
+      {l:"D",t:`Nothing happens — you need an elif for this to work`,c:false},
+    ],
+    okFb:`✅ <strong>Right!</strong> You have the seal so <code>has_seal</code> is True. The condition asks "is it False?" → <code>True == False</code> → that's False, so the if block is skipped and you hit else → <code>turn_back()</code>. Fix it to <code>== True</code> and you stride across!`,
+    noFb:`❌ <strong>Trace it step by step.</strong> Your <code>has_seal</code> is True. The condition is <code>has_seal == False</code> → evaluates to False → skips the if block → runs else → <code>turn_back()</code>. The logic is backwards!`,
+    xp:80
+  },
+  {
+    icon:"🧙", loc:"The Wizard's Tower", name:"Function Not Found",
+    story:`The tower's defence fires magic bolts at intruders — or it's supposed to. The wizard facepalms: <em>"The <code>fire_bolt</code> spell should be a <strong>function</strong> I call from anywhere. But the Bug Witch deleted the function and copy-pasted the same 8 lines in 12 different places."</em><br><br>Now if anything in the bolt logic changes, it needs fixing in 12 spots. Miss one and the defence breaks.`,
+    pill:"🛠️ Functions (DRY Principle)",
+    concept:`A <strong>function</strong> is a reusable block of code you define once and call whenever needed:<br><br><span class="code-block">def fire_bolt(target, power):\n    damage = power * 2\n    target.health -= damage\n    print(f"Bolt! {damage} damage")</span>Then call it anywhere:<br><span class="code-block">fire_bolt(goblin, 10)\nfire_bolt(dragon, 50)</span>The golden rule: <strong>DRY — Don't Repeat Yourself.</strong> Change the logic once → fixed everywhere.`,
+    q:`The wizard wants to refactor. Which version is better — and why?`,
+    code:`# VERSION A — no function\ndamage = 10 * 2\ngoblin.health -= damage\nprint(f"Bolt! {damage} damage")\n\ndamage = 10 * 2\ntroll.health -= damage\nprint(f"Bolt! {damage} damage")\n\n# VERSION B — with function\ndef fire_bolt(target, power):\n    damage = power * 2\n    target.health -= damage\n    print(f"Bolt! {damage} damage")\n\nfire_bolt(goblin, 10)\nfire_bolt(troll, 10)`,
+    opts:[
+      {l:"A",t:`Version B — define once, reuse anywhere; fix a bug once and it's fixed in every call`,c:true},
+      {l:"B",t:`Version A — fewer total lines right now so it's faster to write`,c:false},
+      {l:"C",t:`Version A — functions add overhead that slows the game down`,c:false},
+      {l:"D",t:`They're equally good — it's a style preference`,c:false},
+    ],
+    okFb:`✅ <strong>Nailed it!</strong> Version B is the DRY approach. If the damage formula changes to <code>power * 3</code>, you update it once inside the function and every single call gets the fix instantly. With Version A you'd hunt down all 12 copies — and probably miss one.`,
+    noFb:`❌ <strong>Think about maintenance.</strong> Version A looks simpler now, but it violates DRY. If you need to change how damage is calculated, you must update every copy. Miss one → bug. Version B needs exactly one change.`,
+    xp:80
+  },
+  {
+    icon:"🐛", loc:"The Bug Witch's Lair", name:"Final Debug: The Potion Counter",
+    story:`You reach the Bug Witch's lair. Her ultimate weapon: a potion-counting spell that <strong>always returns None</strong>. Without knowing their supply count, the kingdom can't plan its defence.<br><br><em>"Find the bug if you dare,"</em> she cackles. <em>"It's subtle. You'll never spot it."</em><br><br>Time to prove her wrong.`,
+    pill:"🐛 Debugging",
+    concept:`<strong>Debugging</strong> = reading code like a detective to find what breaks expected behaviour.<br><br>A classic hidden bug: a function that <em>does the work but forgets to send back the result</em>:<br><span class="code-block">def add(a, b):\n    result = a + b\n    # missing: return result\n\nx = add(3, 4)  # x is None!</span>The function runs fine and doesn't crash — it just silently hands back <code>None</code> instead of the answer. One of the sneakiest bugs to find.`,
+    q:`Here's the broken potion counter. It always prints None.\nFind the bug:`,
+    code:`def count_potions(potion_list):\n    total = 0\n    for potion in potion_list:\n        total += 1\n    # <-- something is missing here\n\nmy_potions = ["health", "mana", "speed", "health"]\nresult = count_potions(my_potions)\nprint(result)   # prints: None`,
+    opts:[
+      {l:"A",t:`The function never returns total — add "return total" at the end`,c:true},
+      {l:"B",t:`total starts at 0 but should start at the length of the list`,c:false},
+      {l:"C",t:`The for loop variable should be "p", not "potion"`,c:false},
+      {l:"D",t:`You need to print(total) inside the function instead of outside`,c:false},
+    ],
+    okFb:`⚔️ <strong>THE BUG WITCH IS DEFEATED!</strong><br><br>The function counts correctly — total reaches 4 — but then just… stops. In Python, if you don't write <code>return</code>, the function hands back <code>None</code> by default. Adding <code>return total</code> passes the real answer back to the caller. The Kingdom of Syntaxia is saved! ✨`,
+    noFb:`❌ <strong>The counting logic is actually fine.</strong> total reaches 4 correctly — but then what? The function doesn't send that value anywhere. In Python, a function returns <code>None</code> by default unless you explicitly write <code>return</code>.`,
+    xp:80
+  }
+];
+
+let cur=0, xp=0, streak=0, maxStreak=0, answered=false;
+const MAX_XP = SCENES.length * 80;
+
+function startGame(){
+  document.getElementById('title-screen').style.display='none';
+  document.getElementById('game-screen').style.display='block';
+  buildDots(); loadScene(0);
+}
+
+function buildDots(){
+  const w=document.getElementById('step-dots'); w.innerHTML='';
+  SCENES.forEach((_,i)=>{
+    const d=document.createElement('div');
+    d.className='step-dot'+(i===0?' active':''); d.id='d'+i; w.appendChild(d);
+  });
+}
+
+function updateDots(idx){
+  SCENES.forEach((_,i)=>{
+    const d=document.getElementById('d'+i); if(!d)return;
+    d.className='step-dot'+(i<idx?' done':i===idx?' active':'');
+  });
+}
+
+function esc(t){return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+function loadScene(idx){
+  answered=false;
+  const s=SCENES[idx];
+  document.getElementById('hdr-ch').textContent=`Chapter ${idx+1} of ${SCENES.length} · ${s.loc}`;
+  document.getElementById('hdr-title').textContent=s.name;
+  document.getElementById('s-icon').textContent=s.icon;
+  document.getElementById('s-loc').textContent='📍 '+s.loc;
+  document.getElementById('s-name').textContent=s.name;
+  document.getElementById('s-story').innerHTML=s.story;
+  document.getElementById('s-pill').textContent=s.pill;
+  document.getElementById('s-concept').innerHTML=s.concept;
+  document.getElementById('xp-badge').textContent='+'+s.xp+' XP';
+
+  let qHTML=s.q;
+  if(s.code) qHTML+=`<div class="code-chal">${esc(s.code)}</div>`;
+  document.getElementById('c-q').innerHTML=qHTML;
+
+  const grid=document.getElementById('c-opts'); grid.innerHTML='';
+  s.opts.forEach(opt=>{
+    const b=document.createElement('button'); b.className='opt-btn';
+    b.innerHTML=`<span class="opt-letter">${opt.l}</span><span>${opt.t}</span>`;
+    b.onclick=()=>handleAnswer(opt.c,b,s);
+    grid.appendChild(b);
+  });
+
+  document.getElementById('c-fb').className='feedback';
+  document.getElementById('c-fb').innerHTML='';
+  document.getElementById('c-next').className='cont-btn';
+  updateDots(idx);
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+function handleAnswer(correct,btn,s){
+  if(answered)return; answered=true;
+  document.querySelectorAll('.opt-btn').forEach((b,i)=>{
+    b.disabled=true;
+    if(s.opts[i].c) b.classList.add('correct');
+  });
+  if(!correct) btn.classList.add('wrong');
+  const fb=document.getElementById('c-fb');
+  fb.className='feedback show '+(correct?'ok':'nope');
+  fb.innerHTML=correct?s.okFb:s.noFb;
+  if(correct){xp+=s.xp; streak++; maxStreak=Math.max(maxStreak,streak);}
+  else{streak=0;}
+  const pct=(xp/MAX_XP)*100;
+  document.getElementById('xp-fill').style.width=pct+'%';
+  document.getElementById('xp-text').textContent=xp+' XP';
+  document.getElementById('c-next').className='cont-btn show';
+}
+
+function nextScene(){
+  cur++;
+  if(cur>=SCENES.length) endGame();
+  else loadScene(cur);
+}
+
+function endGame(){
+  document.getElementById('game-screen').style.display='none';
+  const end=document.getElementById('end-screen'); end.style.display='flex';
+  const pct=Math.round((xp/MAX_XP)*100);
+  const rank=pct===100?'🌟 Grand Wizard — Perfect Score!':pct>=80?'⚔️ Hero Knight':pct>=60?'🧙 Apprentice Mage':pct>=40?'📖 Code Scholar':'🌱 Novice Coder';
+  document.getElementById('e-xp').textContent=xp;
+  document.getElementById('e-pct').textContent=pct+'%';
+  document.getElementById('e-str').textContent=maxStreak;
+  document.getElementById('e-rank').textContent=rank;
+}
+
+function restartGame(){
+  cur=0; xp=0; streak=0; maxStreak=0;
+  document.getElementById('end-screen').style.display='none';
+  document.getElementById('game-screen').style.display='block';
+  document.getElementById('xp-fill').style.width='0%';
+  document.getElementById('xp-text').textContent='0 XP';
+  buildDots(); loadScene(0);
+}
+</script>
+</body>
+</html>

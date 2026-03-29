@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Toepen</title>
+  <meta name="description" content="Single-file Toepen (Dutch card game) — play vs CPU players. Deal 4 cards, optionally 'Toep' to raise the stake, play 4 tricks. First to 0 points loses." />
+  <style>
+    :root{
+      --bg:#07102a;
+      --panel:#0b1530;
+      --accent:#8b5cf6;
+      --muted:#9aa4c0;
+      --card-bg:#fff;
+      --card-back:#07203b;
+      --radius:12px;
+      --maxw:1100px;
+      font-family: Inter, system-ui, system-ui, -apple-system, "Segoe UI", Roboto, Arial;
+    }
+    [data-theme="light"]{
+      --bg:#f6f8ff;
+      --panel:#ffffff;
+      --accent:#6d28d9;
+      --muted:#4b5563;
+      --card-back:#e6eefc;
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,var(--bg),#021226);color:#eaf4ff;-webkit-font-smoothing:antialiased}
+    [data-theme="light"] body{color:#07203a}
+    .wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+    .game{width:100%;max-width:var(--maxw);display:grid;grid-template-columns:1fr 320px;gap:18px}
+    @media (max-width:980px){ .game{grid-template-columns:1fr} }
+
+    .panel{background:linear-gradient(180deg,var(--panel), rgba(255,255,255,0.02));padding:14px;border-radius:var(--radius);border:1px solid rgba(255,255,255,0.04);box-shadow:0 12px 40px rgba(2,6,23,0.6)}
+    header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+    .brand{display:flex;gap:12px;align-items:center}
+    .logo{width:44px;height:44px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(135deg,var(--accent),#06b6d4);font-weight:800;color:white}
+    h1{margin:0;font-size:18px}
+    .muted{color:var(--muted);font-size:13px}
+
+    /* Table layout */
+    .tableArea{display:flex;flex-direction:column;gap:12px;align-items:center}
+    .playersRow{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap}
+    .player{
+      width:220px;padding:10px;border-radius:10px;background:rgba(255,255,255,0.02);
+      border:1px solid rgba(255,255,255,0.03);text-align:center;
+    }
+    .player .name{font-weight:700;margin-bottom:6px}
+    .points{font-size:14px;color:var(--muted);margin-bottom:6px}
+
+    .hand{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;min-height:64px}
+    .card{
+      width:56px;height:80px;border-radius:6px;background:linear-gradient(180deg,#ffffff08,#0000);display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;border:1px solid rgba(255,255,255,0.04);cursor:pointer;
+      user-select:none;
+    }
+    .card .rank{font-size:16px}
+    .card .suit{font-size:18px;margin-top:4px}
+    .card.red{color:#d14b4b}
+    .card.back{background:linear-gradient(180deg,var(--card-back),#04304a);color:transparent;position:relative;cursor:default}
+    .card.back::after{content:'';position:absolute;inset:8px;border-radius:4px;background:repeating-linear-gradient(45deg,#ffffff06,#ffffff06 6px,#0000 6px,#0000 12px)}
+
+    .centerArea{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:8px}
+    .trickPile{display:flex;gap:14px;align-items:center;min-height:90px}
+    .pileSlot{width:76px;height:100px;border-radius:8px;border:1px dashed rgba(255,255,255,0.04);display:grid;place-items:center;background:rgba(255,255,255,0.02)}
+
+    .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    button.btn{padding:10px 12px;border-radius:10px;border:0;background:linear-gradient(90deg,var(--accent),#06b6d4);color:white;font-weight:700;cursor:pointer}
+    button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.04);color:inherit}
+    .muted.small{font-size:12px;color:var(--muted)}
+
+    .sidebar{display:flex;flex-direction:column;gap:12px}
+    .scoreboard{display:flex;flex-direction:column;gap:8px}
+    .scoreRow{display:flex;justify-content:space-between;align-items:center;padding:8px;border-radius:8px;background:rgba(255,255,255,0.02)}
+    .status{padding:8px;border-radius:8px;font-weight:700;text-align:center}
+
+    .rules{font-size:13px;color:var(--muted)}
+    .badge{display:inline-block;padding:6px 8px;border-radius:99px;background:rgba(255,255,255,0.03);font-weight:700}
+
+    button:focus{outline:3px solid rgba(139,92,246,0.18);outline-offset:3px}
+    @media (prefers-reduced-motion: reduce){ *{transition:none!important} }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="game">
+      <main class="panel" aria-labelledby="title">
+        <header>
+          <div class="brand">
+            <div class="logo" aria-hidden="true">TG</div>
+            <div>
+              <h1 id="title">Toepen (Demo)</h1>
+              <div class="muted">You vs 3 CPU players • Deal 4 cards, play 4 tricks • 'Toep' raises the stake before play</div>
+            </div>
+          </div>
+
+          <div style="text-align:right">
+            <div class="muted small">Stake</div>
+            <div class="badge" id="stakeBadge">1</div>
+          </div>
+        </header>
+
+        <section class="tableArea" role="main">
+          <div class="playersRow" id="playersTop">
+            <!-- CPU players top -->
+          </div>
+
+          <div class="centerArea" aria-live="polite">
+            <div class="trickPile" id="trickPile" aria-label="Trick pile">
+              <div class="pileSlot" id="pile0">—</div>
+              <div class="pileSlot" id="pile1">—</div>
+              <div class="pileSlot" id="pile2">—</div>
+              <div class="pileSlot" id="pile3">—</div>
+            </div>
+
+            <div class="controls" style="margin-top:8px">
+              <button id="dealBtn" class="btn">Deal</button>
+              <button id="toepBtn" class="ghost" title="Raise the stake">Toep +1</button>
+              <button id="startPlayBtn" class="ghost" disabled>Start Play</button>
+              <div style="width:12px"></div>
+              <div class="muted small">Round: <span id="roundLabel">—</span></div>
+            </div>
+
+            <div style="margin-top:8px" class="muted small">Click a card in your hand to play it on your turn. Follow suit if you can. Highest card in lead suit wins the trick.</div>
+          </div>
+
+          <div class="playersRow" id="playersBottom" style="margin-top:12px">
+            <!-- human and other CPU -->
+          </div>
+
+        </section>
+      </main>
+
+      <aside class="panel sidebar" aria-labelledby="info">
+        <div id="info"><strong>Game Info</strong></div>
+
+        <div class="scoreboard" id="scoreboard">
+          <!-- score rows -->
+        </div>
+
+        <div class="status" id="status">Press Deal to start a round</div>
+
+        <div>
+          <div style="margin-top:8px" class="rules">
+            Simplified rules used here:
+            <ul>
+              <li>32-card deck: A,K,Q,J,10,9,8,7 of each suit.</li>
+              <li>Each player gets 4 cards. Play 4 tricks, highest card of leading suit wins each trick.</li>
+              <li>Stake starts at 1; press Toep to raise stake before play. After the round, each loser loses the stake from their points. First with 0 points loses.</li>
+              <li>CPU players have simple AI (follow suit, try to win).</li>
+            </ul>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:8px">
+          <button id="newGameBtn" class="ghost">New Game</button>
+          <button id="resetScoresBtn" class="ghost">Reset Scores</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+  (function(){
+    // Basic single-file Toepen implementation (simplified)
+    // Players: human at index 0, CPUs at 1..N-1
+    const PLAYER_NAMES = ['You', 'Alice', 'Bob', 'Carla'];
+    const NUM_PLAYERS = PLAYER_NAMES.length;
+    const START_POINTS = 10; // each player starts with this many points; reach 0 -> lose
+    const RANKS = ['A','K','Q','J','10','9','8','7']; // Ace high
+    const SUITS = ['♠','♥','♦','♣'];
+
+    // DOM
+    const playersTopEl = document.getElementById('playersTop');
+    const playersBottomEl = document.getElementById('playersBottom');
+    const scoreboardEl = document.getElementById('scoreboard');
+    const dealBtn = document.getElementById('dealBtn');
+    const toepBtn = document.getElementById('toepBtn');
+    const startPlayBtn = document.getElementById('startPlayBtn');
+    const stakeBadge = document.getElementById('stakeBadge');
+    const statusEl = document.getElementById('status');
+    const trickPileEl = document.getElementById('trickPile');
+    const pileSlots = [document.getElementById('pile0'), document.getElementById('pile1'), document.getElementById('pile2'), document.getElementById('pile3')];
+    const roundLabel = document.getElementById('roundLabel');
+    const newGameBtn = document.getElementById('newGameBtn');
+    const resetScoresBtn = document.getElementById('resetScoresBtn');
+
+    // Game state
+    let deck = [];
+    let hands = []; // array per player of cards
+    let points = []; // points remaining
+    let currentStake = 1;
+    let dealing = false;
+    let playStarted = false;
+    let leadPlayer = 0; // index of player who leads the trick (rotates)
+    let currentTurn = 0; // whose turn it is to play a card in trick
+    let currentTrick = []; // played cards in current trick: {player, card}
+    let tricksWon = []; // counts per player this round
+    let roundNumber = 0;
+    let humanHandEls = []; // ref to human card elements
+    let aiThinking = false;
+
+    // Utilities
+    function createDeck(){
+      const d = [];
+      for (const s of SUITS){
+        for (const r of RANKS){
+          d.push({suit:s, rank:r, value: rankValue(r)});
+        }
+      }
+      return d;
+    }
+    function rankValue(rank){
+      // higher is stronger
+      if (rank === 'A') return 14;
+      if (rank === 'K') return 13;
+      if (rank === 'Q') return 12;
+      if (rank === 'J') return 11;
+      return Number(rank); // '10','9','8','7' -> number
+    }
+    function shuffle(arr){
+      for (let i = arr.length - 1; i > 0; i--){
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+    }
+
+    // Init / UI setup
+    function initUI(){
+      playersTopEl.innerHTML = '';
+      playersBottomEl.innerHTML = '';
+      for (let i=1;i<NUM_PLAYERS;i++){
+        const pl = createPlayerCard(i);
+        playersTopEl.appendChild(pl);
+      }
+      // bottom row includes human at center
+      const leftCpu = createPlayerCard( (NUM_PLAYERS > 1) ? 1 : 0 );
+      const you = createPlayerCard(0, true);
+      const rightCpu = createPlayerCard(2);
+      playersBottomEl.appendChild(leftCpu);
+      playersBottomEl.appendChild(you);
+      if (NUM_PLAYERS > 3) playersBottomEl.appendChild(createPlayerCard(3));
+      updateScoreboard();
+    }
+
+    function createPlayerCard(index, isYou=false){
+      const container = document.createElement('div');
+      container.className = 'player';
+      container.id = 'player-' + index;
+      const name = document.createElement('div');
+      name.className = 'name';
+      name.textContent = PLAYER_NAMES[index] || ('P' + index);
+      const pts = document.createElement('div');
+      pts.className = 'points';
+      pts.id = `points-${index}`;
+      pts.textContent = `Points: ${points[index] ?? START_POINTS}`;
+      const hand = document.createElement('div');
+      hand.className = 'hand';
+      hand.id = `hand-${index}`;
+      container.appendChild(name);
+      container.appendChild(pts);
+      container.appendChild(hand);
+      return container;
+    }
+
+    function updateScoreboard(){
+      scoreboardEl.innerHTML = '';
+      for (let i=0;i<NUM_PLAYERS;i++){
+        const row = document.createElement('div');
+        row.className = 'scoreRow';
+        row.innerHTML = `<div>${PLAYER_NAMES[i]}</div><div id="score-${i}">Points: ${points[i]}</div>`;
+        scoreboardEl.appendChild(row);
+      }
+      stakeBadge.textContent = currentStake;
+    }
+
+    // Deal logic
+    function startDeal(){
+      if (dealing) return;
+      dealing = true;
+      playStarted = false;
+      // reset piles and state
+      roundNumber++;
+      roundLabel.textContent = roundNumber;
+      deck = createDeck();
+      shuffle(deck);
+      hands = Array.from({length:NUM_PLAYERS}, ()=>[]);
+      // deal 4 cards each, one by one
+      for (let r=0;r<4;r++){
+        for (let p=0;p<NUM_PLAYERS;p++){
+          hands[p].push(deck.pop());
+        }
+      }
+      // reset per-round state
+      currentTrick = [];
+      tricksWon = Array.from({length:NUM_PLAYERS}, ()=>0);
+      leadPlayer = (roundNumber - 1) % NUM_PLAYERS; // rotate who starts each round for variety
+      currentTurn = leadPlayer;
+      updateHandsUI();
+      clearPiles();
+      statusEl.textContent = `Round dealt. Stake: ${currentStake}. Players may Toep to raise before starting play.`;
+      startPlayBtn.disabled = false;
+      dealing = false;
+
+      // allow CPUs to randomly toep before start (simulate)
+      setTimeout(()=>cpuPreToep(), 600);
+    }
+
+    function cpuPreToep(){
+      // Each CPU has small chance to toep (raise) before play starts
+      for (let p=1;p<NUM_PLAYERS;p++){
+        if (Math.random() < 0.18){ // 18% chance
+          currentStake++;
+          addLog(`${PLAYER_NAMES[p]} toeped! Stake is now ${currentStake}`);
+        }
+      }
+      stakeBadge.textContent = currentStake;
+      updateScoreboard();
+    }
+
+    // Toep handling (human)
+    toepBtn.addEventListener('click', ()=>{
+      currentStake++;
+      stakeBadge.textContent = currentStake;
+      addLog(`You toeped! Stake is now ${currentStake}`);
+      // small chance CPUs respond by re-toeping
+      setTimeout(()=> {
+        for (let p=1;p<NUM_PLAYERS;p++){
+          if (Math.random() < 0.12){ currentStake++; addLog(`${PLAYER_NAMES[p]} re-toeped! Stake now ${currentStake}`); }
+        }
+        stakeBadge.textContent = currentStake;
+        updateScoreboard();
+      }, 600);
+    });
+
+    startPlayBtn.addEventListener('click', ()=>{
+      if (playStarted) return;
+      playStarted = true;
+      startPlayBtn.disabled = true;
+      // ensure each player has enough points to cover stake; if not, adjust stake?
+      statusEl.textContent = `Play started. ${PLAYER_NAMES[leadPlayer]} leads.`;
+      updateHandsUI();
+      updateScoreboard();
+      // if lead is CPU and it's CPU turn, kick off AI play
+      if (currentTurn !== 0) {
+        setTimeout(()=>cpuPlayTurn(currentTurn), 600);
+      }
+    });
+
+    // Render hands
+    function updateHandsUI(){
+      for (let p=0;p<NUM_PLAYERS;p++){
+        const handEl = document.getElementById('hand-' + p);
+        handEl.innerHTML = '';
+        const hand = hands[p] || [];
+        // sort hand by suit then rank value for consistent display
+        hand.sort((a,b)=> (a.suit.localeCompare(b.suit)) || (b.value - a.value));
+        for (let i=0;i<hand.length;i++){
+          const card = hand[i];
+          const cardEl = document.createElement('div');
+          cardEl.className = 'card' + ((card.suit === '♥' || card.suit === '♦') ? ' red' : '');
+          cardEl.innerHTML = `<div class="rank">${card.rank}</div><div class="suit">${card.suit}</div>`;
+          // for CPUs and if play hasn't started, show backs for others
+          if (p !== 0 && !playStarted) {
+            cardEl.className = 'card back';
+          } else if (p !== 0 && playStarted) {
+            // hide CPU hands once play started; still show back
+            cardEl.className = 'card back';
+          }
+          // human card interactions
+          if (p === 0 && playStarted){
+            cardEl.tabIndex = 0;
+            cardEl.addEventListener('click', ()=> humanPlayCard(i));
+            cardEl.addEventListener('keydown', (e)=> {
+              if (e.key === 'Enter' || e.key === ' ') humanPlayCard(i);
+            });
+          }
+          handEl.appendChild(cardEl);
+        }
+        // update points label
+        const ptsEl = document.getElementById('points-' + p);
+        if (ptsEl) ptsEl.textContent = `Points: ${points[p]}`;
+      }
+      // mark whose turn visually
+      highlightCurrentPlayer();
+    }
+
+    function highlightCurrentPlayer(){
+      for (let p=0;p<NUM_PLAYERS;p++){
+        const container = document.getElementById('player-' + p);
+        if (!container) continue;
+        if (p === currentTurn){
+          container.style.boxShadow = '0 8px 24px rgba(139,92,246,0.12)';
+        } else {
+          container.style.boxShadow = '';
+        }
+      }
+    }
+
+    // Playing a card (human)
+    function humanPlayCard(cardIndex){
+      if (!playStarted) { statusEl.textContent = 'Press Start Play first.'; return; }
+      if (currentTurn !== 0) { statusEl.textContent = `Not your turn.`; return; }
+      if (cardIndex < 0 || cardIndex >= hands[0].length) return;
+      playCard(0, hands[0][cardIndex]);
+      // remove card from hand
+      hands[0].splice(cardIndex,1);
+      updateHandsUI();
+    }
+
+    // General play handling
+    function playCard(playerIndex, card){
+      if (!playStarted) return;
+      currentTrick.push({player:playerIndex, card});
+      // show card in pile
+      const slot = pileSlots[currentTrick.length - 1];
+      slot.innerHTML = `<div style="font-weight:800">${card.rank}</div><div>${card.suit}</div>`;
+      addLog(`${PLAYER_NAMES[playerIndex]} plays ${card.rank}${card.suit}`);
+      // advance turn to next player
+      currentTurn = (playerIndex + 1) % NUM_PLAYERS;
+      highlightCurrentPlayer();
+      // if trick complete (all players played) determine winner
+      if (currentTrick.length === NUM_PLAYERS){
+        setTimeout(resolveTrick, 600);
+      } else {
+        // if next is CPU, let AI play after short think
+        if (currentTurn !== 0) setTimeout(()=>cpuPlayTurn(currentTurn), 700);
+      }
+    }
+
+    function resolveTrick(){
+      // determine leading suit
+      const leadSuit = currentTrick[0].card.suit;
+      // filter cards of lead suit and find highest value
+      let best = null;
+      for (const entry of currentTrick){
+        if (entry.card.suit === leadSuit){
+          if (!best || entry.card.value > best.card.value){
+            best = entry;
+          }
+        }
+      }
+      const winner = best.player;
+      tricksWon[winner]++;
+      addLog(`${PLAYER_NAMES[winner]} wins the trick.`);
+      // clear pile display
+      setTimeout(()=> {
+        clearPiles();
+        // winner leads next trick
+        leadPlayer = winner;
+        currentTurn = leadPlayer;
+        currentTrick = [];
+        // if round over (4 tricks) evaluate round
+        const totalTricks = tricksWon.reduce((a,b)=>a+b,0);
+        if (totalTricks >= 4){
+          setTimeout(endRound, 500);
+        } else {
+          updateHandsUI();
+          if (currentTurn !== 0) setTimeout(()=>cpuPlayTurn(currentTurn), 500);
+        }
+      }, 700);
+    }
+
+    function clearPiles(){
+      for (const s of pileSlots) s.innerHTML = '—';
+    }
+
+    // CPU AI for playing a card
+    function cpuPlayTurn(playerIndex){
+      if (aiThinking) return;
+      aiThinking = true;
+      setTimeout(()=> {
+        const hand = hands[playerIndex];
+        if (!hand || hand.length === 0) { aiThinking = false; return; }
+        // If this is the first play in trick, lead with highest card (simple)
+        let chosenIndex = 0;
+        if (currentTrick.length === 0){
+          // lead: play highest card (stronger aggression) or sometimes low
+          let useHigh = Math.random() < 0.7;
+          if (useHigh){
+            let maxIdx = 0;
+            for (let i=1;i<hand.length;i++) if (hand[i].value > hand[maxIdx].value) maxIdx = i;
+            chosenIndex = maxIdx;
+          } else {
+            let minIdx = 0;
+            for (let i=1;i<hand.length;i++) if (hand[i].value < hand[minIdx].value) minIdx = i;
+            chosenIndex = minIdx;
+          }
+        } else {
+          // must follow suit if possible
+          const leadSuit = currentTrick[0].card.suit;
+          const followIndices = hand.map((c,i)=> ({c,i})).filter(x=>x.c.suit===leadSuit).map(x=>x.i);
+          if (followIndices.length > 0){
+            // try to beat current highest of that suit if possible with minimal winning card
+            let currentBestValue = -1;
+            for (const e of currentTrick){
+              if (e.card.suit === leadSuit && e.card.value > currentBestValue) currentBestValue = e.card.value;
+            }
+            let winningOptions = followIndices.filter(i => hand[i].value > currentBestValue);
+            if (winningOptions.length > 0){
+              // play the smallest winning card
+              let minWinIdx = winningOptions[0];
+              for (const i of winningOptions) if (hand[i].value < hand[minWinIdx].value) minWinIdx = i;
+              chosenIndex = minWinIdx;
+            } else {
+              // cannot win, play lowest of follow suit
+              let minIdx = followIndices[0];
+              for (const i of followIndices) if (hand[i].value < hand[minIdx].value) minIdx = i;
+              chosenIndex = minIdx;
+            }
+          } else {
+            // cannot follow suit, discard lowest card
+            let minIdx = 0;
+            for (let i=1;i<hand.length;i++) if (hand[i].value < hand[minIdx].value) minIdx = i;
+            chosenIndex = minIdx;
+          }
+        }
+        const card = hand.splice(chosenIndex,1)[0];
+        playCard(playerIndex, card);
+        aiThinking = false;
+      }, 400 + Math.random()*500);
+    }
+
+    // End of round evaluation
+    function endRound(){
+      // determine winner by most tricks won
+      const maxTricks = Math.max(...tricksWon);
+      const winners = [];
+      for (let p=0;p<NUM_PLAYERS;p++) if (tricksWon[p] === maxTricks) winners.push(p);
+      // losers are players who didn't have maxTricks
+      const losers = [];
+      for (let p=0;p<NUM_PLAYERS;p++) if (!winners.includes(p)) losers.push(p);
+      // each loser loses currentStake points
+      if (losers.length === 0){
+        // all tie (unlikely) -> no change
+        addLog(`Round tie — no points exchanged.`);
+      } else {
+        for (const l of losers){
+          points[l] = Math.max(0, points[l] - currentStake);
+        }
+        addLog(`Round over. Winners: ${winners.map(i=>PLAYER_NAMES[i]).join(', ')}. Each loser loses ${currentStake} point(s).`);
+      }
+      // update UI and reset for next round
+      updateScoreboard();
+      updateHandsUI();
+      playStarted = false;
+      startPlayBtn.disabled = true;
+      // reset stake to 1 for next round? In many Toepen rules stake resets unless someone toes again. We'll keep stake persistent but offer reset.
+      statusEl.textContent = `Round finished. Winners: ${winners.map(i=>PLAYER_NAMES[i]).join(', ')}. Stake remains ${currentStake}. Press Deal to continue.`;
+      // check for elimination (any player with 0 points)
+      const eliminated = points.map((p,i)=> p===0 ? i : -1).filter(i=>i!==-1);
+      if (eliminated.length > 0){
+        addLog(`Player(s) eliminated: ${eliminated.map(i=>PLAYER_NAMES[i]).join(', ')}`);
+        // Optionally end game if human eliminated or only one remains
+        if (eliminated.includes(0)) {
+          statusEl.textContent = 'You have reached 0 points — game over. Press New Game to restart.';
+          dealBtn.disabled = true;
+          toepBtn.disabled = true;
+        }
+        const activePlayers = points.filter(p=>p>0).length;
+        if (activePlayers <= 1){
+          statusEl.textContent = 'Game over — one player remains. Press New Game to restart.';
+          dealBtn.disabled = true;
+          toepBtn.disabled = true;
+        }
+      }
+      // reset per-round data
+      currentTrick = [];
+      tricksWon = Array.from({length:NUM_PLAYERS}, ()=>0);
+      clearPiles();
+    }
+
+    // Logging helper (adds small message to status and console)
+    function addLog(text){
+      console.log('[Toepen]', text);
+      statusEl.textContent = text;
+      // small visual update
+    }
+
+    // New game / reset
+    function newGame(){
+      points = Array.from({length:NUM_PLAYERS}, ()=>START_POINTS);
+      currentStake = 1;
+      roundNumber = 0;
+      dealBtn.disabled = false;
+      toepBtn.disabled = false;
+      startPlayBtn.disabled = true;
+      playStarted = false;
+      updateScoreboard();
+      initUI();
+      statusEl.textContent = 'New game started. Press Deal.';
+      clearPiles();
+    }
+
+    function resetScores(){
+      points = Array.from({length:NUM_PLAYERS}, ()=>START_POINTS);
+      currentStake = 1;
+      updateScoreboard();
+      statusEl.textContent = 'Scores reset.';
+    }
+
+    // persistence (store points and stake in localStorage)
+    function persist(){
+      try {
+        localStorage.setItem('toepen_points', JSON.stringify(points));
+        localStorage.setItem('toepen_stake', String(currentStake));
+      } catch(e){}
+    }
+    function restore(){
+      try {
+        const s = localStorage.getItem('toepen_points');
+        if (s) points = JSON.parse(s);
+        else points = Array.from({length:NUM_PLAYERS}, ()=>START_POINTS);
+        const st = Number(localStorage.getItem('toepen_stake') || '1');
+        currentStake = st || 1;
+      } catch(e){
+        points = Array.from({length:NUM_PLAYERS}, ()=>START_POINTS);
+        currentStake = 1;
+      }
+    }
+
+    // Event bindings
+    dealBtn.addEventListener('click', ()=> {
+      // ensure enough players have points > 0
+      const activePlayers = points.filter(p=>p>0).length;
+      if (activePlayers < 2){
+        statusEl.textContent = 'Not enough active players to continue. New Game?';
+        return;
+      }
+      startDeal();
+    });
+    newGameBtn.addEventListener('click', ()=> {
+      newGame();
+      persist();
+    });
+    resetScoresBtn.addEventListener('click', ()=> {
+      resetScores();
+      persist();
+    });
+
+    // Save periodically and before unload
+    setInterval(persist, 2000);
+    window.addEventListener('beforeunload', persist);
+
+    // Initialize on first run
+    restore();
+    initUI();
+    updateScoreboard();
+    statusEl.textContent = 'Welcome to Toepen demo — press Deal to begin.';
+
+    // Expose some internals for debugging
+    window._toepen = {
+      hands, points, startDeal, playCard, cpuPlayTurn, currentStake
+    };
+  })();
+  </script>
+</body>
+</html>

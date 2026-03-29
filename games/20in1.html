@@ -1,0 +1,907 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>20-in-1 Mini Games — Single Page</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --accent:#06b6d4; --muted:#9aa6b2;
+      --glass: rgba(255,255,255,0.03);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,#071028 0%, #081426 100%);color:#e6eef6}
+    .app{display:flex;height:100vh;gap:18px;padding:18px;box-sizing:border-box}
+    .sidebar{width:320px;background:var(--card);border-radius:12px;padding:12px;overflow:auto;box-shadow:0 6px 18px rgba(2,6,23,0.6)}
+    .header{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+    .logo{width:42px;height:42px;border-radius:8px;background:linear-gradient(135deg,var(--accent),#8b5cf6)}
+    h1{font-size:16px;margin:0}
+    p.subtitle{margin:2px 0 8px;color:var(--muted);font-size:13px}
+    .games-list{display:grid;grid-template-columns:1fr;gap:6px}
+    .game-btn{display:flex;align-items:center;gap:10px;padding:8px;border-radius:8px;background:var(--glass);cursor:pointer;border:1px solid rgba(255,255,255,0.02)}
+    .game-btn:hover{transform:translateY(-2px)}
+    .game-btn .num{width:28px;height:28px;background:#071a2a;border-radius:6px;display:flex;align-items:center;justify-content:center;color:var(--accent);font-weight:600}
+    .main{flex:1;display:flex;flex-direction:column;gap:12px}
+    .topbar{display:flex;justify-content:space-between;align-items:center;gap:12px}
+    .play-area{flex:1;background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);border-radius:12px;padding:14px;overflow:auto;border:1px solid rgba(255,255,255,0.03)}
+    .game-card{display:none;height:100%}
+    .game-card.active{display:block}
+    .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    button{background:var(--accent);border:none;color:#042028;padding:8px 12px;border-radius:8px;cursor:pointer;font-weight:600}
+    button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted);font-weight:600}
+    canvas{background:#071226;border-radius:6px;display:block;margin:8px 0}
+    .center{display:flex;align-items:center;justify-content:center}
+    .grid{display:grid;gap:6px}
+    .small{font-size:13px;color:var(--muted)}
+    footer{font-size:12px;color:var(--muted);text-align:center;margin-top:8px}
+    /* small responsive */
+    @media (max-width:900px){.app{flex-direction:column}.sidebar{width:100%;height:auto;order:2}.main{order:1}}
+    /* game-specific styles */
+    .ttt-board{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:320px}
+    .ttt-cell{background:#05202b;border-radius:8px;height:96px;display:flex;align-items:center;justify-content:center;font-size:44px;cursor:pointer}
+    .rps-choices{display:flex;gap:8px}
+    .memory-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:360px}
+    .mem-card{background:#05202b;border-radius:8px;height:72px;display:flex;align-items:center;justify-content:center;font-size:24px;cursor:pointer}
+    .hangman-word{font-size:28px;letter-spacing:6px}
+    .board-7{display:grid;grid-template-columns:repeat(7,40px);gap:6px}
+    .cell{width:40px;height:40px;border-radius:6px;background:#05202b;display:flex;align-items:center;justify-content:center;cursor:pointer}
+    .mole-grid{display:grid;grid-template-columns:repeat(5,92px);gap:10px}
+    .mole-hole{width:92px;height:72px;background:#05202b;border-radius:10px;display:flex;align-items:end;justify-content:center;cursor:pointer;position:relative}
+    .mole{width:60px;height:60px;background:#f59e0b;border-radius:50%;transform:translateY(40%);transition:transform .15s}
+    .mole.up{transform:translateY(0)}
+    /* small helpers */
+    .score{background:#071a26;padding:6px 10px;border-radius:8px;color:var(--muted)}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="header">
+        <div class="logo"></div>
+        <div>
+          <h1>20-in-1 Mini Games</h1>
+          <p class="subtitle">Single page collection — quick, lightweight, no server</p>
+        </div>
+      </div>
+
+      <div class="controls small" style="margin-bottom:10px;">
+        <button id="randomBtn" title="Open a random game">Random game</button>
+        <button id="allReset" class="ghost" title="Reset active game">Reset</button>
+        <div style="margin-left:auto" class="score" id="globalScore">Plays: 0</div>
+      </div>
+
+      <div class="games-list" id="gamesList">
+        <!-- JS will populate 20 games -->
+      </div>
+
+      <footer>Built for you — open index.html to run</footer>
+    </aside>
+
+    <main class="main">
+      <div class="topbar">
+        <div>
+          <h2 id="gameTitle">Select a game</h2>
+          <p class="small" id="gameDesc">20 tiny games in one page — choose from the list</p>
+        </div>
+        <div class="controls">
+          <button id="startBtn" class="ghost">Start / Restart</button>
+          <button id="backBtn" class="ghost">Back to Menu</button>
+        </div>
+      </div>
+
+      <section class="play-area" id="playArea">
+        <!-- Game containers -->
+        <!-- 1. Tic-Tac-Toe -->
+        <div class="game-card" id="game-1">
+          <h3>Tic-Tac-Toe</h3>
+          <div class="ttt-board" id="tttBoard"></div>
+          <div style="margin-top:10px" class="small">
+            Turn: <span id="tttTurn">X</span>
+            &nbsp;&nbsp;|&nbsp;&nbsp; Result: <span id="tttResult">playing</span>
+          </div>
+        </div>
+
+        <!-- 2. Rock Paper Scissors -->
+        <div class="game-card" id="game-2">
+          <h3>Rock — Paper — Scissors</h3>
+          <div class="rps-choices">
+            <button data-move="rock">Rock 🪨</button>
+            <button data-move="paper">Paper 📄</button>
+            <button data-move="scissors">Scissors ✂️</button>
+          </div>
+          <div style="margin-top:12px" class="small">You: <span id="rpsYou">—</span> | CPU: <span id="rpsCpu">—</span> | Result: <b id="rpsRes">—</b></div>
+        </div>
+
+        <!-- 3. Guess the Number -->
+        <div class="game-card" id="game-3">
+          <h3>Guess the Number (1-100)</h3>
+          <input id="guessInput" type="number" min="1" max="100" placeholder="Enter guess" />
+          <button id="guessBtn">Guess</button>
+          <div class="small" id="guessHint">Make a guess!</div>
+        </div>
+
+        <!-- 4. Typing Speed Test -->
+        <div class="game-card" id="game-4">
+          <h3>Typing Speed (10 sec)</h3>
+          <div class="small" id="typePrompt">Type the text when ready:</div>
+          <div style="margin:8px 0;background:#05202b;padding:10px;border-radius:8px" id="typeText">loading...</div>
+          <input id="typeInput" type="text" style="width:100%;padding:8px;border-radius:6px;border:1px solid rgba(255,255,255,0.03)" />
+          <div class="small">Time: <span id="typeTimer">0</span>s — WPM: <span id="typeWpm">0</span></div>
+        </div>
+
+        <!-- 5. Memory (pairs) -->
+        <div class="game-card" id="game-5">
+          <h3>Memory — Match Pairs</h3>
+          <div class="memory-grid" id="memGrid"></div>
+          <div class="small">Attempts: <span id="memAttempts">0</span> — Matches: <span id="memMatches">0</span></div>
+        </div>
+
+        <!-- 6. Simon -->
+        <div class="game-card" id="game-6">
+          <h3>Simon — Repeat Sequence</h3>
+          <div style="display:flex;gap:8px">
+            <div style="width:80px;height:80px;background:#ef4444;border-radius:10px" data-simon="0"></div>
+            <div style="width:80px;height:80px;background:#f59e0b;border-radius:10px" data-simon="1"></div>
+            <div style="width:80px;height:80px;background:#10b981;border-radius:10px" data-simon="2"></div>
+            <div style="width:80px;height:80px;background:#3b82f6;border-radius:10px" data-simon="3"></div>
+          </div>
+          <div style="margin-top:8px" class="small">Sequence length: <span id="simonLen">0</span> — Status: <span id="simonStatus">idle</span></div>
+        </div>
+
+        <!-- 7. Color Clicker -->
+        <div class="game-card" id="game-7">
+          <h3>Color Clicker — Click the highlighted color</h3>
+          <div style="display:flex;gap:8px" id="colorClickArea"></div>
+          <div class="small">Score: <span id="colorScore">0</span></div>
+        </div>
+
+        <!-- 8. Whack-a-Mole -->
+        <div class="game-card" id="game-8">
+          <h3>Whack-a-Mole (10s)</h3>
+          <div class="mole-grid" id="moleGrid"></div>
+          <div class="small">Score: <span id="moleScore">0</span> | Time: <span id="moleTime">10</span>s</div>
+        </div>
+
+        <!-- 9. Snake (simple) -->
+        <div class="game-card" id="game-9">
+          <h3>Snake</h3>
+          <canvas id="snakeCanvas" width="400" height="400"></canvas>
+          <div class="small">Score: <span id="snakeScore">0</span></div>
+        </div>
+
+        <!-- 10. Pong (single-player) -->
+        <div class="game-card" id="game-10">
+          <h3>Pong — Single Player</h3>
+          <canvas id="pongCanvas" width="600" height="320"></canvas>
+          <div class="small">Score: <span id="pongScore">0</span></div>
+        </div>
+
+        <!-- 11. Breakout (simple) -->
+        <div class="game-card" id="game-11">
+          <h3>Breakout</h3>
+          <canvas id="breakCanvas" width="600" height="320"></canvas>
+          <div class="small">Lives: <span id="breakLives">3</span></div>
+        </div>
+
+        <!-- 12. Hangman -->
+        <div class="game-card" id="game-12">
+          <h3>Hangman</h3>
+          <div class="hangman-word" id="hangWord">- - -</div>
+          <div style="margin-top:8px" class="small">Guesses: <span id="hangGuesses"></span></div>
+          <div style="margin-top:8px" class="small">
+            <input id="hangInput" maxlength="1" style="width:40px" />
+            <button id="hangBtn">Guess</button>
+          </div>
+        </div>
+
+        <!-- 13. Sliding puzzle (3x3) -->
+        <div class="game-card" id="game-13">
+          <h3>Sliding Puzzle (3x3)</h3>
+          <div class="grid" id="slideGrid" style="grid-template-columns:repeat(3,96px);gap:6px"></div>
+          <div class="small">Moves: <span id="slideMoves">0</span></div>
+        </div>
+
+        <!-- 14. Minesweeper (8x8 small) -->
+        <div class="game-card" id="game-14">
+          <h3>Minesweeper (8x8)</h3>
+          <div class="grid" id="mineGrid" style="grid-template-columns:repeat(8,36px);gap:6px"></div>
+          <div class="small">Mines: <span id="mineCount">10</span></div>
+        </div>
+
+        <!-- 15. Connect Four (players local) -->
+        <div class="game-card" id="game-15">
+          <h3>Connect Four</h3>
+          <div class="board-7" id="connectBoard"></div>
+          <div class="small">Turn: <span id="connectTurn">R</span> | Result: <span id="connectRes">playing</span></div>
+        </div>
+
+        <!-- 16. Flappy (very small) -->
+        <div class="game-card" id="game-16">
+          <h3>Flappy — Tap to fly</h3>
+          <canvas id="flapCanvas" width="400" height="300"></canvas>
+          <div class="small">Score: <span id="flapScore">0</span></div>
+        </div>
+
+        <!-- 17. Asteroids (very tiny) -->
+        <div class="game-card" id="game-17">
+          <h3>Asteroids (tiny)</h3>
+          <canvas id="asterCanvas" width="480" height="320"></canvas>
+          <div class="small">Score: <span id="asterScore">0</span></div>
+        </div>
+
+        <!-- 18. Bubble Pop -->
+        <div class="game-card" id="game-18">
+          <h3>Bubble Pop</h3>
+          <div id="bubbleArea" style="height:300px;background:#041321;border-radius:8px;padding:8px;position:relative;overflow:hidden"></div>
+          <div class="small">Score: <span id="bubbleScore">0</span></div>
+        </div>
+
+        <!-- 19. 2048-lite -->
+        <div class="game-card" id="game-19">
+          <h3>2048-lite</h3>
+          <div style="width:320px" id="grid2048"></div>
+          <div class="small">Score: <span id="score2048">0</span></div>
+        </div>
+
+        <!-- 20. Reaction Test -->
+        <div class="game-card" id="game-20">
+          <h3>Reaction Time</h3>
+          <div id="reactBox" style="height:160px;background:#05202b;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer">Click to start</div>
+          <div class="small">Last: <span id="reactLast">—</span> ms | Best: <span id="reactBest">—</span> ms</div>
+        </div>
+
+      </section>
+    </main>
+  </div>
+
+  <script>
+    // -- Game registry + metadata
+    const games = [
+      {id:1,title:"Tic-Tac-Toe",desc:"Classic 3x3 X vs O"},
+      {id:2,title:"Rock Paper Scissors",desc:"Beat the CPU"},
+      {id:3,title:"Guess the Number",desc:"1-100"},
+      {id:4,title:"Typing Speed",desc:"10 second quick WPM"},
+      {id:5,title:"Memory",desc:"Find pairs"},
+      {id:6,title:"Simon",desc:"Repeat sequence"},
+      {id:7,title:"Color Clicker",desc:"Click highlighted color fast"},
+      {id:8,title:"Whack-a-Mole",desc:"Hit moles for points"},
+      {id:9,title:"Snake",desc:"Eat, grow, avoid walls"},
+      {id:10,title:"Pong",desc:"Bounce the ball"},
+      {id:11,title:"Breakout",desc:"Break the bricks"},
+      {id:12,title:"Hangman",desc:"Guess the hidden word"},
+      {id:13,title:"Sliding Puzzle",desc:"Arrange tiles 1..8"},
+      {id:14,title:"Minesweeper",desc:"Avoid mines"},
+      {id:15,title:"Connect Four",desc:"Line up 4 discs"},
+      {id:16,title:"Flappy",desc:"Tap to fly between pipes"},
+      {id:17,title:"Asteroids",desc:"Shoot tiny asteroids"},
+      {id:18,title:"Bubble Pop",desc:"Pop floating bubbles"},
+      {id:19,title:"2048-lite",desc:"Combine tiles to grow"},
+      {id:20,title:"Reaction Test",desc:"Measure click reaction"}
+    ];
+
+    // populate sidebar
+    const gamesList = document.getElementById('gamesList');
+    games.forEach(g=>{
+      const el = document.createElement('div');
+      el.className='game-btn';
+      el.innerHTML = `<div class="num">${String(g.id).padStart(2,'0')}</div><div><strong>${g.title}</strong><div class="small">${g.desc}</div></div>`;
+      el.onclick = ()=>openGame(g.id);
+      gamesList.appendChild(el);
+    });
+
+    // global state
+    let plays = 0;
+    const globalScore = document.getElementById('globalScore');
+    function incPlays(){ plays++; globalScore.textContent = 'Plays: '+plays; }
+
+    // open game
+    let activeId = null;
+    function openGame(id){
+      document.querySelectorAll('.game-card').forEach(c=>c.classList.remove('active'));
+      const node = document.getElementById('game-'+id);
+      if(node) node.classList.add('active');
+      activeId = id;
+      const g = games.find(x=>x.id===id);
+      document.getElementById('gameTitle').textContent = g.title;
+      document.getElementById('gameDesc').textContent = g.desc;
+      initGame(id);
+    }
+
+    document.getElementById('randomBtn').onclick = ()=>{
+      const id = games[Math.floor(Math.random()*games.length)].id;
+      openGame(id);
+    };
+    document.getElementById('backBtn').onclick = ()=>{ document.querySelectorAll('.game-card').forEach(c=>c.classList.remove('active')); document.getElementById('gameTitle').textContent='Select a game'; document.getElementById('gameDesc').textContent='20 tiny games in one page — choose from the list'; activeId=null; };
+    document.getElementById('startBtn').onclick = ()=>{ if(activeId) initGame(activeId); };
+
+    // --- 1. Tic-Tac-Toe ---
+    const tttBoard = document.getElementById('tttBoard');
+    let tttState, tttTurn, tttResult;
+    function init_ttt(){
+      tttBoard.innerHTML='';
+      tttState = Array(9).fill('');
+      tttTurn = 'X';
+      tttResult = 'playing';
+      document.getElementById('tttTurn').textContent = tttTurn;
+      document.getElementById('tttResult').textContent = tttResult;
+      for(let i=0;i<9;i++){
+        const c = document.createElement('div');
+        c.className='ttt-cell';
+        c.dataset.i = i;
+        c.onclick = ()=>{ if(tttState[i] || tttResult!=='playing') return; tttState[i]=tttTurn; c.textContent=tttTurn; checkTtt(); tttTurn = tttTurn==='X'?'O':'X'; document.getElementById('tttTurn').textContent = tttTurn; };
+        tttBoard.appendChild(c);
+      }
+    }
+    function checkTtt(){
+      const lines=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+      for(const [a,b,c] of lines){
+        if(tttState[a] && tttState[a]===tttState[b] && tttState[a]===tttState[c]){
+          tttResult = tttState[a]+' wins';
+          document.getElementById('tttResult').textContent = tttResult;
+          incPlays();
+          return;
+        }
+      }
+      if(tttState.every(v=>v)) { tttResult='draw'; document.getElementById('tttResult').textContent = tttResult; incPlays(); }
+    }
+
+    // --- 2. RPS ---
+    document.querySelectorAll('#game-2 button[data-move]').forEach(b=>{
+      b.onclick = ()=>{
+        const you = b.dataset.move;
+        const choices = ['rock','paper','scissors'];
+        const cpu = choices[Math.floor(Math.random()*3)];
+        document.getElementById('rpsYou').textContent = you;
+        document.getElementById('rpsCpu').textContent = cpu;
+        const res = decideRps(you,cpu);
+        document.getElementById('rpsRes').textContent = res;
+        incPlays();
+      };
+    });
+    function decideRps(a,b){
+      if(a===b) return 'draw';
+      if((a==='rock'&&b==='scissors')||(a==='paper'&&b==='rock')||(a==='scissors'&&b==='paper')) return 'you win';
+      return 'you lose';
+    }
+
+    // --- 3. Guess the Number ---
+    let secret, attempts;
+    function init_guess(){
+      secret = Math.floor(Math.random()*100)+1;
+      attempts = 0;
+      document.getElementById('guessHint').textContent = 'Make a guess!';
+      document.getElementById('guessInput').value='';
+    }
+    document.getElementById('guessBtn').onclick = ()=>{
+      const val = parseInt(document.getElementById('guessInput').value,10);
+      if(!val) return;
+      attempts++;
+      if(val===secret){ document.getElementById('guessHint').textContent = `Correct in ${attempts} attempts!`; incPlays(); }
+      else if(val<secret) document.getElementById('guessHint').textContent = 'Higher';
+      else document.getElementById('guessHint').textContent = 'Lower';
+    };
+
+    // --- 4. Typing Speed (10s) ---
+    const types = ["The quick brown fox jumps over the lazy dog","hello world from mini games","javascript is fun","build small games"];
+    let typeTimer=null, typeTime=0, typeRunning=false, typeStartText='';
+    function init_type(){
+      typeStartText = types[Math.floor(Math.random()*types.length)];
+      document.getElementById('typeText').textContent = typeStartText;
+      document.getElementById('typeInput').value='';
+      document.getElementById('typeTimer').textContent = '0';
+      document.getElementById('typeWpm').textContent = '0';
+      if(typeTimer){ clearInterval(typeTimer); typeTimer=null; typeRunning=false; }
+    }
+    document.getElementById('typeInput').addEventListener('input',()=>{
+      if(!typeRunning){ // start countdown
+        typeRunning=true; typeTime=10; document.getElementById('typeTimer').textContent = typeTime;
+        typeTimer = setInterval(()=>{
+          typeTime--; document.getElementById('typeTimer').textContent = typeTime;
+          if(typeTime<=0){ clearInterval(typeTimer); typeTimer=null; typeRunning=false; finishTyping(); }
+        },1000);
+      }
+    });
+    function finishTyping(){
+      const entered = document.getElementById('typeInput').value.trim();
+      const words = entered.split(/\s+/).filter(Boolean).length;
+      const wpm = Math.round(words * (60/10));
+      document.getElementById('typeWpm').textContent = wpm;
+      incPlays();
+    }
+
+    // --- 5. Memory ---
+    let memCards=[], memFirst=null, memAttempts=0, memMatches=0;
+    function init_mem(){
+      const icons = ['🍎','🍌','🍇','🍓','🍒','🍍','🥝','🍑'];
+      const pair = icons.concat(icons);
+      // shuffle
+      memCards = pair.sort(()=>Math.random()-0.5);
+      memFirst = null; memAttempts=0; memMatches=0;
+      const grid = document.getElementById('memGrid'); grid.innerHTML='';
+      memCards.forEach((v,i)=>{
+        const d = document.createElement('div');
+        d.className='mem-card';
+        d.dataset.i=i;
+        d.textContent='';
+        d.onclick = ()=>{
+          if(d.classList.contains('matched')||d.classList.contains('flipped')) return;
+          d.classList.add('flipped'); d.textContent = memCards[i];
+          if(memFirst===null) memFirst=i;
+          else {
+            memAttempts++;
+            if(memCards[memFirst]===memCards[i]){ // match
+              document.querySelectorAll('.mem-card')[memFirst].classList.add('matched');
+              d.classList.add('matched');
+              memMatches++;
+              if(memMatches===8){ incPlays(); }
+            } else {
+              // hide shortly
+              const a=memFirst,b=i;
+              setTimeout(()=>{
+                document.querySelectorAll('.mem-card')[a].classList.remove('flipped'); document.querySelectorAll('.mem-card')[a].textContent='';
+                document.querySelectorAll('.mem-card')[b].classList.remove('flipped'); document.querySelectorAll('.mem-card')[b].textContent='';
+              },600);
+            }
+            memFirst=null;
+          }
+          document.getElementById('memAttempts').textContent = memAttempts;
+          document.getElementById('memMatches').textContent = memMatches;
+        };
+        grid.appendChild(d);
+      });
+      document.getElementById('memAttempts').textContent = '0';
+      document.getElementById('memMatches').textContent = '0';
+    }
+
+    // --- 6. Simon ---
+    let simonSeq=[], simonIndex=0, simonPlaying=false;
+    function init_simon(){
+      simonSeq=[]; simonIndex=0; simonPlaying=false;
+      document.getElementById('simonLen').textContent='0'; document.getElementById('simonStatus').textContent='idle';
+    }
+    const simonButtons = document.querySelectorAll('[data-simon]');
+    simonButtons.forEach(b=>{
+      b.onclick = ()=>{ if(!simonPlaying) return; const id = parseInt(b.dataset.simon,10); if(simonSeq[simonIndex]===id){ simonIndex++; if(simonIndex===simonSeq.length){ // correct entire seq
+            setTimeout(nextSimonTurn,400);
+          } } else { document.getElementById('simonStatus').textContent='lose'; simonPlaying=false; incPlays(); } };
+    });
+    function nextSimonTurn(){
+      const r = Math.floor(Math.random()*4);
+      simonSeq.push(r);
+      document.getElementById('simonLen').textContent = simonSeq.length;
+      document.getElementById('simonStatus').textContent='watch';
+      // play sequence
+      let i=0;
+      const interval = setInterval(()=>{ if(i>=simonSeq.length){ clearInterval(interval); simonIndex=0; simonPlaying=true; document.getElementById('simonStatus').textContent='your turn'; return; } const idx=simonSeq[i]; highlightSimon(idx); i++; },600);
+    }
+    function highlightSimon(idx){
+      const el = document.querySelector(`[data-simon="${idx}"]`);
+      el.style.filter='brightness(1.6)';
+      setTimeout(()=>el.style.filter='',300);
+    }
+    // start simon on init (first turn automatically)
+    function start_simon_auto(){ nextSimonTurn(); }
+
+    // --- 7. Color Clicker ---
+    const colors = ['#ef4444','#f59e0b','#10b981','#3b82f6'];
+    function init_colorClick(){
+      const area = document.getElementById('colorClickArea'); area.innerHTML='';
+      document.getElementById('colorScore').textContent='0';
+      for(let i=0;i<4;i++){
+        const btn = document.createElement('div');
+        btn.style.width='64px'; btn.style.height='64px'; btn.style.borderRadius='10px';
+        btn.style.background=colors[i];
+        btn.dataset.idx=i;
+        btn.style.cursor='pointer';
+        btn.onclick = ()=>{ if(btn.dataset.active!=='1') { document.getElementById('colorScore').textContent = parseInt(document.getElementById('colorScore').textContent||0)-1; } else { document.getElementById('colorScore').textContent = parseInt(document.getElementById('colorScore').textContent||0)+1; btn.dataset.active='0'; } };
+        area.appendChild(btn);
+      }
+      // highlight random every 800ms
+      let last=null;
+      if(window.colorInterval) clearInterval(window.colorInterval);
+      window.colorInterval = setInterval(()=>{
+        const idx = Math.floor(Math.random()*4);
+        const children = Array.from(area.children);
+        children.forEach(c=>c.dataset.active='0');
+        children[idx].dataset.active='1';
+        children[idx].style.outline='4px solid rgba(255,255,255,0.06)';
+        setTimeout(()=>children[idx].style.outline='0',500);
+      },800);
+    }
+
+    // --- 8. Whack-a-Mole ---
+    let moleInterval=null, moleScore=0, moleTimer=10;
+    function init_mole(){
+      const grid = document.getElementById('moleGrid'); grid.innerHTML='';
+      moleScore=0; moleTimer=10; clearInterval(moleInterval);
+      for(let i=0;i<10;i++){
+        const hole = document.createElement('div'); hole.className='mole-hole'; hole.dataset.i=i;
+        const mole = document.createElement('div'); mole.className='mole';
+        hole.appendChild(mole);
+        hole.onclick = ()=>{
+          if(mole.classList.contains('up')){ mole.classList.remove('up'); moleScore++; document.getElementById('moleScore').textContent = moleScore; }
+        };
+        grid.appendChild(hole);
+      }
+      document.getElementById('moleScore').textContent='0';
+      document.getElementById('moleTime').textContent=moleTimer;
+      moleInterval = setInterval(()=>{ // mole appear randomly
+        const holes = Array.from(document.querySelectorAll('.mole-hole'));
+        holes.forEach(h=>{ if(Math.random()<0.15) h.firstChild.classList.add('up'); else if(Math.random()<0.05) h.firstChild.classList.remove('up'); });
+      },400);
+      const countdown = setInterval(()=>{ moleTimer--; document.getElementById('moleTime').textContent=moleTimer; if(moleTimer<=0){ clearInterval(countdown); clearInterval(moleInterval); incPlays(); } },1000);
+    }
+
+    // --- 9. Snake (basic) ---
+    function init_snake(){
+      const cvs = document.getElementById('snakeCanvas');
+      const ctx = cvs.getContext('2d');
+      const size = 20;
+      const cols = cvs.width/size, rows = cvs.height/size;
+      let snake = [{x:5,y:5}];
+      let dir = {x:1,y:0};
+      let food = spawnFood();
+      let score=0; document.getElementById('snakeScore').textContent='0';
+      let iv = setInterval(loop,120);
+      document.onkeydown = e=>{
+        if(e.key==='ArrowUp') dir={x:0,y:-1};
+        if(e.key==='ArrowDown') dir={x:0,y:1};
+        if(e.key==='ArrowLeft') dir={x:-1,y:0};
+        if(e.key==='ArrowRight') dir={x:1,y:0};
+      };
+      function spawnFood(){
+        return {x:Math.floor(Math.random()*cols), y:Math.floor(Math.random()*rows)};
+      }
+      function loop(){
+        // move
+        const head = {x:snake[0].x+dir.x, y:snake[0].y+dir.y};
+        // collision with walls or self
+        if(head.x<0||head.y<0||head.x>=cols||head.y>=rows||snake.some(s=>s.x===head.x&&s.y===head.y)){
+          clearInterval(iv); incPlays(); return;
+        }
+        snake.unshift(head);
+        if(head.x===food.x && head.y===food.y){ score++; document.getElementById('snakeScore').textContent=score; food=spawnFood(); }
+        else snake.pop();
+        // draw
+        ctx.fillStyle='#041322'; ctx.fillRect(0,0,cvs.width,cvs.height);
+        ctx.fillStyle='#10b981'; snake.forEach(s=>ctx.fillRect(s.x*size+1,s.y*size+1,size-2,size-2));
+        ctx.fillStyle='#ef4444'; ctx.fillRect(food.x*size+4,food.y*size+4,size-8,size-8);
+      }
+    }
+
+    // --- 10. Pong (single player) ---
+    function init_pong(){
+      const cvs = document.getElementById('pongCanvas'); const ctx = cvs.getContext('2d');
+      let paddleY = cvs.height/2 - 40;
+      let ball = {x:50,y:cvs.height/2, vx:4, vy:2};
+      let score=0; document.getElementById('pongScore').textContent='0';
+      const iv = setInterval(loop,16);
+      cvs.onmousemove = (e)=>{ const rect=cvs.getBoundingClientRect(); const y=e.clientY-rect.top; paddleY=y-40; };
+      function loop(){
+        ball.x += ball.vx; ball.y += ball.vy;
+        if(ball.y<10||ball.y>cvs.height-10) ball.vy *= -1;
+        // paddle collision
+        const paddleX = cvs.width-20;
+        if(ball.x > paddleX-10 && ball.x < paddleX+10 && ball.y > paddleY && ball.y < paddleY+80){ ball.vx *= -1.05; score++; document.getElementById('pongScore').textContent=score; }
+        if(ball.x>cvs.width){ clearInterval(iv); incPlays(); }
+        // draw
+        ctx.fillStyle='#041322'; ctx.fillRect(0,0,cvs.width,cvs.height);
+        ctx.fillStyle='#fff'; ctx.fillRect(paddleX,paddleY,12,80);
+        ctx.beginPath(); ctx.arc(ball.x,ball.y,8,0,Math.PI*2); ctx.fill();
+      }
+    }
+
+    // --- 11. Breakout (tiny) ---
+    function init_breakout(){
+      const cvs = document.getElementById('breakCanvas'); const ctx = cvs.getContext('2d');
+      let paddleX = cvs.width/2-40;
+      let ball = {x:cvs.width/2,y:cvs.height-60,vx:3,vy:-3};
+      let lives=3; document.getElementById('breakLives').textContent=lives;
+      const bricks = [];
+      const rows=3, cols=6;
+      for(let r=0;r<rows;r++){ for(let c=0;c<cols;c++){ bricks.push({x:60*c+20,y:30*r+20,w:52,h:18,alive:true}); } }
+      const iv = setInterval(loop,16);
+      cvs.onmousemove = (e)=>{ const rect=cvs.getBoundingClientRect(); paddleX = e.clientX-rect.left-40; };
+      function loop(){
+        ball.x += ball.vx; ball.y += ball.vy;
+        if(ball.x<8||ball.x>cvs.width-8) ball.vx*=-1;
+        if(ball.y<8) ball.vy*=-1;
+        if(ball.y>cvs.height-30 && ball.x>paddleX && ball.x<paddleX+80){ ball.vy*=-1; }
+        if(ball.y>cvs.height){ lives--; document.getElementById('breakLives').textContent=lives; if(lives<=0){ clearInterval(iv); incPlays(); return; } ball={x:cvs.width/2,y:cvs.height-60,vx:3,vy:-3}; }
+        // bricks
+        for(const b of bricks){ if(b.alive && ball.x>b.x && ball.x<b.x+b.w && ball.y>b.y && ball.y<b.y+b.h){ b.alive=false; ball.vy*=-1; } }
+        // draw
+        ctx.fillStyle='#041322'; ctx.fillRect(0,0,cvs.width,cvs.height);
+        ctx.fillStyle='#fff'; ctx.fillRect(paddleX,cvs.height-20,80,12);
+        ctx.beginPath(); ctx.arc(ball.x,ball.y,8,0,Math.PI*2); ctx.fill();
+        bricks.forEach(b=>{ if(b.alive){ ctx.fillStyle='#3b82f6'; ctx.fillRect(b.x,b.y,b.w,b.h); } });
+      }
+    }
+
+    // --- 12. Hangman ---
+    const hangWords = ["planet","bridge","castle","javascript","guitar","monkey","library"];
+    let hangWord='', hangRevealed=[], hangGuesses=[];
+    function init_hang(){
+      hangWord = hangWords[Math.floor(Math.random()*hangWords.length)];
+      hangRevealed = Array(hangWord.length).fill('_');
+      hangGuesses = [];
+      document.getElementById('hangWord').textContent = hangRevealed.join(' ');
+      document.getElementById('hangGuesses').textContent = '';
+      document.getElementById('hangInput').value='';
+    }
+    document.getElementById('hangBtn').onclick = ()=>{
+      const ch = document.getElementById('hangInput').value.toLowerCase();
+      if(!ch) return;
+      document.getElementById('hangInput').value='';
+      if(hangGuesses.includes(ch)) return;
+      hangGuesses.push(ch);
+      for(let i=0;i<hangWord.length;i++) if(hangWord[i]===ch) hangRevealed[i]=ch;
+      document.getElementById('hangWord').textContent = hangRevealed.join(' ');
+      document.getElementById('hangGuesses').textContent = hangGuesses.join(', ');
+      if(!hangRevealed.includes('_')) incPlays();
+    };
+
+    // --- 13. Sliding puzzle 3x3 ---
+    let slideState=[], slideMoves=0;
+    function init_slide(){
+      slideState = [1,2,3,4,5,6,7,8,''];
+      // shuffle by random swaps
+      for(let i=0;i<200;i++){ const a=Math.floor(Math.random()*9), b=Math.floor(Math.random()*9); [slideState[a],slideState[b]]=[slideState[b],slideState[a]]; }
+      slideMoves=0; renderSlide();
+    }
+    function renderSlide(){
+      const grid = document.getElementById('slideGrid'); grid.innerHTML='';
+      slideState.forEach((v,i)=>{
+        const d=document.createElement('div'); d.className='cell'; d.textContent=v; d.onclick=()=>{
+          const empty = slideState.indexOf('');
+          const r1=Math.floor(i/3), c1=i%3, r2=Math.floor(empty/3), c2=empty%3;
+          const manhattan = Math.abs(r1-r2)+Math.abs(c1-c2);
+          if(manhattan===1){ [slideState[i],slideState[empty]]=[slideState[empty],slideState[i]]; slideMoves++; document.getElementById('slideMoves').textContent=slideMoves; renderSlide(); if(slideState.join(',')==='1,2,3,4,5,6,7,8,') { incPlays(); } }
+        }; grid.appendChild(d);
+      });
+      document.getElementById('slideMoves').textContent=slideMoves;
+    }
+
+    // --- 14. Minesweeper (8x8 small) ---
+    function init_mine(){
+      const gridEl = document.getElementById('mineGrid'); gridEl.innerHTML='';
+      const rows=8, cols=8, mines=10;
+      const cells = Array(rows*cols).fill(0);
+      const mineIndices = new Set();
+      while(mineIndices.size<mines) mineIndices.add(Math.floor(Math.random()*rows*cols));
+      mineIndices.forEach(i=>cells[i]='M');
+      // numbers
+      for(let r=0;r<rows;r++) for(let c=0;c<cols;c++){
+        const i=r*cols+c;
+        if(cells[i]==='M') continue;
+        let count=0;
+        for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){
+          const rr=r+dr, cc=c+dc;
+          if(rr>=0&&rr<rows&&cc>=0&&cc<cols && cells[rr*cols+cc]==='M') count++;
+        }
+        cells[i]=count;
+      }
+      // render
+      for(let i=0;i<rows*cols;i++){
+        const d=document.createElement('div'); d.className='cell';
+        d.onclick = ()=>{
+          if(d.dataset.revealed) return;
+          d.dataset.revealed='1';
+          const val = cells[i];
+          if(val==='M'){ d.textContent='💣'; d.style.background='#7f1d1d'; revealAll(); incPlays(); }
+          else { d.textContent = val||''; d.style.background='#08323b'; }
+        };
+        gridEl.appendChild(d);
+      }
+      function revealAll(){ Array.from(gridEl.children).forEach((el,idx)=>{ if(!el.dataset.revealed){ el.dataset.revealed='1'; el.textContent = cells[idx]==='M'?'💣':(cells[idx]||''); } }); }
+      document.getElementById('mineCount').textContent=mines;
+    }
+
+    // --- 15. Connect Four (local) ---
+    let connectGrid, connectTurn='R', connectRes='playing';
+    function init_connect(){
+      connectGrid = Array(6).fill(null).map(()=>Array(7).fill(''));
+      connectTurn='R'; connectRes='playing';
+      const board = document.getElementById('connectBoard'); board.innerHTML='';
+      for(let r=0;r<6;r++) for(let c=0;c<7;c++){
+        const d=document.createElement('div'); d.className='cell'; d.dataset.r=r; d.dataset.c=c;
+        d.onclick = ()=>{ if(connectRes!=='playing') return; // drop into column
+          const col = parseInt(d.dataset.c,10);
+          for(let row=5;row>=0;row--) if(!connectGrid[row][col]){ connectGrid[row][col]=connectTurn; renderConnect(); checkConnect(); connectTurn=connectTurn==='R'?'Y':'R'; document.getElementById('connectTurn').textContent=connectTurn; break; }
+        };
+        board.appendChild(d);
+      }
+      document.getElementById('connectTurn').textContent=connectTurn;
+      document.getElementById('connectRes').textContent=connectRes;
+    }
+    function renderConnect(){
+      const cells = document.getElementById('connectBoard').children;
+      for(let r=0;r<6;r++) for(let c=0;c<7;c++){
+        const i=r*7+c;
+        cells[i].textContent = connectGrid[r][c]==='R'?'🔴': connectGrid[r][c]==='Y'?'🟡':'';
+      }
+    }
+    function checkConnect(){
+      const G=connectGrid;
+      const rows=6,cols=7;
+      const check=(r,c,dr,dc)=>{
+        const v=G[r][c]; if(!v) return false;
+        for(let k=1;k<4;k++){ const rr=r+dr*k, cc=c+dc*k; if(rr<0||rr>=rows||cc<0||cc>=cols||G[rr][cc]!==v) return false; }
+        return true;
+      };
+      for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+        if(check(r,c,0,1)||check(r,c,1,0)||check(r,c,1,1)||check(r,c,1,-1)){
+          connectRes = G[r][c]+' wins';
+          document.getElementById('connectRes').textContent = connectRes;
+          incPlays();
+          return;
+        }
+      }
+      if(G.every(row=>row.every(cell=>cell))) { connectRes='draw'; document.getElementById('connectRes').textContent=connectRes; incPlays(); }
+    }
+
+    // --- 16. Flappy (very simple) ---
+    function init_flap(){
+      const cvs = document.getElementById('flapCanvas'); const ctx=cvs.getContext('2d');
+      let bird = {x:60,y:cvs.height/2,vy:0}; let pipes=[]; let score=0; document.getElementById('flapScore').textContent='0';
+      const iv = setInterval(loop,30);
+      cvs.onclick = ()=>{ bird.vy = -6; };
+      function loop(){
+        bird.vy += 0.35; bird.y += bird.vy;
+        if(Math.random()<0.02) pipes.push({x:cvs.width,y:Math.random()*(cvs.height-120)+40});
+        pipes.forEach(p=>p.x -=3);
+        if(pipes.length && pipes[0].x<-60) pipes.shift(), score++, document.getElementById('flapScore').textContent=score;
+        // collisions
+        if(bird.y<0||bird.y>cvs.height){ clearInterval(iv); incPlays(); return; }
+        for(const p of pipes){ if(p.x<bird.x+12 && p.x+50>bird.x-12){ if(bird.y<p.y-40 || bird.y>p.y+40){ clearInterval(iv); incPlays(); return; } } }
+        // draw
+        ctx.fillStyle='#041322'; ctx.fillRect(0,0,cvs.width,cvs.height);
+        ctx.fillStyle='#f59e0b'; ctx.beginPath(); ctx.arc(bird.x,bird.y,12,0,Math.PI*2); ctx.fill();
+        ctx.fillStyle='#10b981'; pipes.forEach(p=>{ ctx.fillRect(p.x,0,50,p.y-40); ctx.fillRect(p.x,p.y+40,50,cvs.height); });
+      }
+    }
+
+    // --- 17. Asteroids (tiny) ---
+    function init_aster(){
+      const cvs = document.getElementById('asterCanvas'); const ctx=cvs.getContext('2d');
+      let ship = {x:cvs.width/2,y:cvs.height/2,a:0};
+      let bullets=[], asteroids=[];
+      let score=0; document.getElementById('asterScore').textContent='0';
+      for(let i=0;i<5;i++) asteroids.push({x:Math.random()*cvs.width,y:Math.random()*cvs.height,vx:(Math.random()-0.5)*1.5,vy:(Math.random()-0.5)*1.5,r:20});
+      const iv = setInterval(loop,30);
+      document.onkeydown = e=>{ if(e.key==='ArrowLeft') ship.a-=0.2; if(e.key==='ArrowRight') ship.a+=0.2; if(e.key===' ') bullets.push({x:ship.x+Math.cos(ship.a)*20,y:ship.y+Math.sin(ship.a)*20,vx:Math.cos(ship.a)*6,vy:Math.sin(ship.a)*6}); };
+      function loop(){
+        ship.x += Math.cos(ship.a)*0; ship.y += Math.sin(ship.a)*0;
+        bullets.forEach(b=>{ b.x+=b.vx; b.y+=b.vy; });
+        bullets = bullets.filter(b=>b.x>=0&&b.x<=cvs.width&&b.y>=0&&b.y<=cvs.height);
+        asteroids.forEach(a=>{ a.x+=a.vx; a.y+=a.vy; if(a.x<0) a.x=cvs.width; if(a.x>cvs.width) a.x=0; if(a.y<0) a.y=cvs.height; if(a.y>cvs.height) a.y=0; });
+        // collisions
+        for(const b of bullets){ for(const a of asteroids){ const dx=b.x-a.x, dy=b.y-a.y; if(dx*dx+dy*dy < a.r*a.r){ a.r -=10; b._dead=true; if(a.r<10){ a.x=Math.random()*cvs.width; a.y=Math.random()*cvs.height; a.r=20; score+=5; document.getElementById('asterScore').textContent=score; } } } }
+        bullets = bullets.filter(b=>!b._dead);
+        // draw
+        ctx.fillStyle='#041322'; ctx.fillRect(0,0,cvs.width,cvs.height);
+        ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(ship.x,ship.y,8,0,Math.PI*2); ctx.fill();
+        bullets.forEach(b=>{ ctx.fillRect(b.x-2,b.y-2,4,4); });
+        asteroids.forEach(a=>{ ctx.strokeStyle='#cbd5e1'; ctx.beginPath(); ctx.arc(a.x,a.y,a.r,0,Math.PI*2); ctx.stroke(); });
+      }
+    }
+
+    // --- 18. Bubble Pop ---
+    function init_bubble(){
+      const area = document.getElementById('bubbleArea'); area.innerHTML='';
+      let score=0; document.getElementById('bubbleScore').textContent='0';
+      const spawn = ()=>{ const b=document.createElement('div'); const s=20+Math.random()*40; b.style.width=s+'px'; b.style.height=s+'px'; b.style.borderRadius='50%'; b.style.background=`hsla(${Math.random()*360},80%,60%,0.9)`; b.style.position='absolute'; b.style.left=(Math.random()*(area.clientWidth-s))+'px'; b.style.bottom='-60px'; b.style.cursor='pointer'; b.onclick=()=>{ score++; document.getElementById('bubbleScore').textContent=score; b.remove(); }; area.appendChild(b); // float up
+        let top = -60;
+        const iv = setInterval(()=>{ top += 1+Math.random()*2; b.style.bottom = top+'px'; if(top>area.clientHeight+80){ clearInterval(iv); b.remove(); } },20);
+      };
+      const sp = setInterval(spawn,700);
+      setTimeout(()=>clearInterval(sp),15000); // 15s game
+      setTimeout(()=>incPlays(),15050);
+    }
+
+    // --- 19. 2048-lite ---
+    let G2048, score2048;
+    function init_2048(){
+      G2048 = [[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]];
+      score2048=0; addTile(); addTile(); render2048();
+    }
+    function addTile(){
+      const empties=[];
+      for(let r=0;r<4;r++)for(let c=0;c<4;c++) if(G2048[r][c]===0) empties.push([r,c]);
+      if(empties.length===0) return;
+      const [r,c] = empties[Math.floor(Math.random()*empties.length)];
+      G2048[r][c] = Math.random()<0.9?2:4;
+    }
+    function render2048(){
+      const container = document.getElementById('grid2048'); container.style.display='grid'; container.style.gridTemplateColumns='repeat(4,72px)'; container.style.gap='8px'; container.innerHTML='';
+      for(let r=0;r<4;r++)for(let c=0;c<4;c++){
+        const d=document.createElement('div'); d.className='cell'; d.style.width='72px'; d.style.height='72px'; d.style.display='flex'; d.style.alignItems='center'; d.style.justifyContent='center'; d.style.fontWeight='700'; d.textContent = G2048[r][c]||'';
+        container.appendChild(d);
+      }
+      document.getElementById('score2048').textContent=score2048;
+    }
+    document.addEventListener('keydown', (e)=>{
+      if(!activeId || activeId!==19) return;
+      if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){
+        let moved=false;
+        const dir = e.key.replace('Arrow','').toLowerCase();
+        if(dir==='left' || dir==='right'){
+          for(let r=0;r<4;r++){
+            const row = G2048[r].slice();
+            const folded = foldLine(dir==='left'?row:row.reverse());
+            if(dir==='right') folded.reverse();
+            if(!arraysEqual(folded,G2048[r])){ G2048[r]=folded; moved=true; }
+          }
+        } else {
+          // up/down operate columns
+          for(let c=0;c<4;c++){
+            const col = [G2048[0][c],G2048[1][c],G2048[2][c],G2048[3][c]];
+            const folded = foldLine(dir==='up'?col:col.reverse());
+            if(dir==='down') folded.reverse();
+            for(let r=0;r<4;r++) if(G2048[r][c]!==folded[r]) { G2048[r][c]=folded[r]; moved=true; }
+          }
+        }
+        if(moved){ addTile(); render2048(); if(is2048Lose()){ incPlays(); } }
+      }
+    });
+    function foldLine(arr){
+      const nums = arr.filter(x=>x!==0);
+      const out=[];
+      for(let i=0;i<nums.length;i++){
+        if(nums[i]===nums[i+1]){ out.push(nums[i]*2); score2048+=nums[i]*2; i++; }
+        else out.push(nums[i]);
+      }
+      while(out.length<4) out.push(0);
+      return out;
+    }
+    function arraysEqual(a,b){ return a.length===b.length && a.every((v,i)=>v===b[i]); }
+    function is2048Lose(){
+      for(let r=0;r<4;r++)for(let c=0;c<4;c++) if(G2048[r][c]===0) return false;
+      for(let r=0;r<4;r++)for(let c=0;c<3;c++) if(G2048[r][c]===G2048[r][c+1]) return false;
+      for(let c=0;c<4;c++)for(let r=0;r<3;r++) if(G2048[r][c]===G2048[r+1][c]) return false;
+      return true;
+    }
+
+    // --- 20. Reaction Test ---
+    let reactTimeout=null, reactStart=0, reactBest=Infinity;
+    function init_react(){
+      const box=document.getElementById('reactBox'); box.textContent='Click to start'; document.getElementById('reactLast').textContent='—';
+      if(reactTimeout) clearTimeout(reactTimeout);
+      box.onclick = ()=>{
+        box.textContent='Wait for green...'; box.style.background='#05202b';
+        const delay = 800 + Math.random()*2000;
+        reactTimeout = setTimeout(()=>{ box.style.background='#10b981'; box.textContent='CLICK!'; reactStart = performance.now(); box.onclick = ()=>{ const ms = Math.round(performance.now()-reactStart); document.getElementById('reactLast').textContent=ms; if(ms<reactBest){ reactBest=ms; document.getElementById('reactBest').textContent=reactBest; } box.style.background='#05202b'; box.textContent='Click to start'; init_react(); incPlays(); }; }, delay);
+      };
+    }
+
+    // --- initGame dispatcher ---
+    function initGame(id){
+      switch(id){
+        case 1: init_ttt(); break;
+        case 2: /* nothing to init */ break;
+        case 3: init_guess(); break;
+        case 4: init_type(); break;
+        case 5: init_mem(); break;
+        case 6: init_simon(); start_simon_auto(); break;
+        case 7: init_colorClick(); break;
+        case 8: init_mole(); break;
+        case 9: init_snake(); break;
+        case 10: init_pong(); break;
+        case 11: init_breakout(); break;
+        case 12: init_hang(); break;
+        case 13: init_slide(); break;
+        case 14: init_mine(); break;
+        case 15: init_connect(); break;
+        case 16: init_flap(); break;
+        case 17: init_aster(); break;
+        case 18: init_bubble(); break;
+        case 19: init_2048(); break;
+        case 20: init_react(); break;
+      }
+    }
+
+    // initialize first view
+    // openGame(1);
+  </script>
+</body>
+</html>

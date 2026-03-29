@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Wireframe Shape Rotator</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            width: 100%;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: linear-gradient(135deg, #1e3a8a 0%, #0f172a 100%);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+        }
+
+        .container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+        }
+
+        canvas {
+            border: 2px solid #00ff88;
+            border-radius: 10px;
+            background: rgba(0, 0, 0, 0.3);
+            box-shadow: 0 0 30px rgba(0, 255, 136, 0.3);
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 20px;
+            border-radius: 10px;
+            border: 1px solid #00ff88;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        label {
+            color: #00ff88;
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        select, button {
+            padding: 8px 15px;
+            background: rgba(0, 255, 136, 0.1);
+            border: 1px solid #00ff88;
+            color: #00ff88;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.3s ease;
+        }
+
+        select:hover, button:hover {
+            background: rgba(0, 255, 136, 0.2);
+            box-shadow: 0 0 10px rgba(0, 255, 136, 0.5);
+        }
+
+        button:active {
+            transform: scale(0.95);
+        }
+
+        .info {
+            color: #00ff88;
+            text-align: center;
+            font-size: 12px;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 10px 15px;
+            border-radius: 5px;
+            border: 1px solid #00ff88;
+        }
+
+        h1 {
+            color: #00ff88;
+            text-shadow: 0 0 10px rgba(0, 255, 136, 0.5);
+            margin-bottom: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>3D Wireframe Shape Rotator</h1>
+        <canvas id="canvas"></canvas>
+        <div class="controls">
+            <div class="control-group">
+                <label for="shapeSelect">Shape:</label>
+                <select id="shapeSelect">
+                    <option value="cube">Cube</option>
+                    <option value="tetrahedron">Tetrahedron</option>
+                    <option value="octahedron">Octahedron</option>
+                    <option value="icosahedron">Icosahedron</option>
+                    <option value="torus">Torus</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label for="rotationSpeedSelect">Rotation Speed:</label>
+                <select id="rotationSpeedSelect">
+                    <option value="0.5">Slow</option>
+                    <option value="1" selected>Normal</option>
+                    <option value="2">Fast</option>
+                    <option value="0">Paused</option>
+                </select>
+            </div>
+            <button id="toggleRotation">Pause</button>
+            <button id="resetView">Reset View</button>
+        </div>
+        <div class="info">
+            <p>Drag to rotate | Scroll to zoom | Double-click to reset</p>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const shapeSelect = document.getElementById('shapeSelect');
+        const rotationSpeedSelect = document.getElementById('rotationSpeedSelect');
+        const toggleRotationBtn = document.getElementById('toggleRotation');
+        const resetViewBtn = document.getElementById('resetView');
+
+        canvas.width = 800;
+        canvas.height = 600;
+
+        let rotationX = 0.5;
+        let rotationY = 0.5;
+        let rotationZ = 0;
+        let rotationSpeed = 1;
+        let isRotating = true;
+        let zoom = 1;
+        let cameraDistance = 500;
+        let mouseX = 0;
+        let mouseY = 0;
+        let isDragging = false;
+        let lastMouseX = 0;
+        let lastMouseY = 0;
+
+        // Shape definitions
+        const shapes = {
+            cube: {
+                vertices: [
+                    [-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1],
+                    [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]
+                ],
+                edges: [
+                    [0, 1], [1, 2], [2, 3], [3, 0],
+                    [4, 5], [5, 6], [6, 7], [7, 4],
+                    [0, 4], [1, 5], [2, 6], [3, 7]
+                ]
+            },
+            tetrahedron: {
+                vertices: [
+                    [1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]
+                ],
+                edges: [
+                    [0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]
+                ]
+            },
+            octahedron: {
+                vertices: [
+                    [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]
+                ],
+                edges: [
+                    [0, 2], [0, 3], [0, 4], [0, 5],
+                    [1, 2], [1, 3], [1, 4], [1, 5],
+                    [2, 4], [2, 5], [3, 4], [3, 5]
+                ]
+            },
+            icosahedron: {
+                vertices: (() => {
+                    const phi = (1 + Math.sqrt(5)) / 2;
+                    return [
+                        [-1, phi, 0], [1, phi, 0], [-1, -phi, 0], [1, -phi, 0],
+                        [0, -1, phi], [0, 1, phi], [0, -1, -phi], [0, 1, -phi],
+                        [phi, 0, -1], [phi, 0, 1], [-phi, 0, -1], [-phi, 0, 1]
+                    ];
+                })(),
+                edges: [
+                    [0, 1], [0, 5], [0, 7], [0, 10], [0, 11],
+                    [1, 5], [1, 7], [1, 8], [1, 9],
+                    [2, 3], [2, 4], [2, 6], [2, 10], [2, 11],
+                    [3, 4], [3, 6], [3, 8], [3, 9],
+                    [4, 5], [4, 9], [4, 11],
+                    [5, 6], [5, 7], [5, 9],
+                    [6, 7], [6, 10],
+                    [7, 8], [7, 10],
+                    [8, 9], [8, 10],
+                    [9, 11],
+                    [10, 11]
+                ]
+            },
+            torus: {
+                vertices: (() => {
+                    const vertices = [];
+                    const majorRadius = 2;
+                    const minorRadius = 0.8;
+                    const segments = 20;
+                    const rings = 20;
+
+                    for (let i = 0; i < rings; i++) {
+                        const theta = (i / rings) * Math.PI * 2;
+                        for (let j = 0; j < segments; j++) {
+                            const phi = (j / segments) * Math.PI * 2;
+                            const x = (majorRadius + minorRadius * Math.cos(phi)) * Math.cos(theta);
+                            const y = minorRadius * Math.sin(phi);
+                            const z = (majorRadius + minorRadius * Math.cos(phi)) * Math.sin(theta);
+                            vertices.push([x, y, z]);
+                        }
+                    }
+                    return vertices;
+                })(),
+                edges: (() => {
+                    const edges = [];
+                    const segments = 20;
+                    const rings = 20;
+
+                    for (let i = 0; i < rings; i++) {
+                        for (let j = 0; j < segments; j++) {
+                            const a = i * segments + j;
+                            const b = i * segments + ((j + 1) % segments);
+                            const c = ((i + 1) % rings) * segments + j;
+                            edges.push([a, b]);
+                            edges.push([a, c]);
+                        }
+                    }
+                    return edges;
+                })()
+            }
+        };
+
+        // Rotation matrices
+        function rotateX(point, angle) {
+            const cos = Math.cos(angle);
+            const sin = Math.sin(angle);
+            return [
+                point[0],
+                point[1] * cos - point[2] * sin,
+                point[1] * sin + point[2] * cos
+            ];
+        }
+
+        function rotateY(point, angle) {
+            const cos = Math.cos(angle);
+            const sin = Math.sin(angle);
+            return [
+                point[0] * cos + point[2] * sin,
+                point[1],
+                -point[0] * sin + point[2] * cos
+            ];
+        }
+
+        function rotateZ(point, angle) {
+            const cos = Math.cos(angle);
+            const sin = Math.sin(angle);
+            return [
+                point[0] * cos - point[1] * sin,
+                point[0] * sin + point[1] * cos,
+                point[2]
+            ];
+        }
+
+        function project(point) {
+            const scale = cameraDistance / (cameraDistance + point[2]);
+            return {
+                x: canvas.width / 2 + point[0] * scale * zoom * 60,
+                y: canvas.height / 2 - point[1] * scale * zoom * 60,
+                z: point[2]
+            };
+        }
+
+        function animate() {
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.1)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const shape = shapes[shapeSelect.value];
+
+            // Rotate vertices
+            if (isRotating) {
+                rotationX += 0.005 * rotationSpeed;
+                rotationY += 0.008 * rotationSpeed;
+                rotationZ += 0.003 * rotationSpeed;
+            }
+
+            const rotatedVertices = shape.vertices.map(vertex => {
+                let point = [...vertex];
+                point = rotateX(point, rotationX + mouseX * 0.01);
+                point = rotateY(point, rotationY + mouseY * 0.01);
+                point = rotateZ(point, rotationZ);
+                return point;
+            });
+
+            // Project to 2D
+            const projectedVertices = rotatedVertices.map(project);
+
+            // Draw edges
+            ctx.strokeStyle = '#00ff88';
+            ctx.lineWidth = 2;
+            ctx.globalAlpha = 0.8;
+
+            shape.edges.forEach(edge => {
+                const p1 = projectedVertices[edge[0]];
+                const p2 = projectedVertices[edge[1]];
+
+                const depth = (p1.z + p2.z) / 2;
+                const depthNormalized = (depth + 10) / 20;
+                ctx.globalAlpha = 0.3 + depthNormalized * 0.7;
+                ctx.lineWidth = 1 + depthNormalized * 1.5;
+
+                ctx.beginPath();
+                ctx.moveTo(p1.x, p1.y);
+                ctx.lineTo(p2.x, p2.y);
+                ctx.stroke();
+            });
+
+            // Draw vertices
+            ctx.globalAlpha = 0.9;
+            projectedVertices.forEach(vertex => {
+                ctx.fillStyle = '#00ff88';
+                ctx.beginPath();
+                ctx.arc(vertex.x, vertex.y, 3, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            requestAnimationFrame(animate);
+        }
+
+        // Event listeners
+        shapeSelect.addEventListener('change', () => {
+            rotationX = 0.5;
+            rotationY = 0.5;
+            rotationZ = 0;
+            zoom = 1;
+        });
+
+        rotationSpeedSelect.addEventListener('change', (e) => {
+            rotationSpeed = parseFloat(e.target.value);
+        });
+
+        toggleRotationBtn.addEventListener('click', () => {
+            isRotating = !isRotating;
+            toggleRotationBtn.textContent = isRotating ? 'Pause' : 'Resume';
+        });
+
+        resetViewBtn.addEventListener('click', () => {
+            rotationX = 0.5;
+            rotationY = 0.5;
+            rotationZ = 0;
+            zoom = 1;
+            mouseX = 0;
+            mouseY = 0;
+        });
+
+        canvas.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            lastMouseX = e.clientX;
+            lastMouseY = e.clientY;
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            if (isDragging) {
+                const deltaX = e.clientX - lastMouseX;
+                const deltaY = e.clientY - lastMouseY;
+                mouseX += deltaX;
+                mouseY += deltaY;
+                lastMouseX = e.clientX;
+                lastMouseY = e.clientY;
+            }
+        });
+
+        canvas.addEventListener('mouseup', () => {
+            isDragging = false;
+        });
+
+        canvas.addEventListener('mouseleave', () => {
+            isDragging = false;
+        });
+
+        canvas.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            zoom -= e.deltaY * 0.001;
+            zoom = Math.max(0.1, Math.min(zoom, 5));
+        });
+
+        canvas.addEventListener('dblclick', () => {
+            rotationX = 0.5;
+            rotationY = 0.5;
+            rotationZ = 0;
+            zoom = 1;
+            mouseX = 0;
+            mouseY = 0;
+        });
+
+        // Start animation
+        animate();
+    </script>
+</body>
+</html>

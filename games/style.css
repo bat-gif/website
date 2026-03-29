@@ -1,0 +1,59 @@
+body {
+  background-color: black;
+  color: lime;
+  font-family: monospace;
+  padding: 20px;
+}
+
+h1 {
+  color: yellow;
+  text-align: center;
+}
+
+#controls {
+  margin-bottom: 15px;
+  text-align: center;
+}
+
+label {
+  display: block;
+  margin: 10px auto;
+  font-size: 16px;
+}
+
+input[type=range] {
+  width: 200px;
+}
+
+#status {
+  margin-bottom: 15px;
+}
+
+canvas {
+  display: block;
+  margin: 0 auto;
+  border: 1px solid lime;
+  background-color: black;
+}
+
+#meltdown {
+  position: fixed;
+  top: 40%;
+  left: 25%;
+  font-size: 48px;
+  color: yellow;
+  background: red;
+  padding: 20px;
+  animation: flash 0.2s infinite;
+  z-index: 9999;
+}
+
+.hidden {
+  display: none;
+}
+
+@keyframes flash {
+  0% { background: red; }
+  50% { background: black; color: red; }
+  100% { background: red; }
+}

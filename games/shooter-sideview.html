@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>2D Shooter: Enemies chase player</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #222; }
+    canvas { display: block; margin: 0 auto; background: #333; }
+    #hud {
+      position: absolute;
+      top: 8px; left: 8px; color: #fff; font-family: sans-serif; font-size: 18px;
+      z-index: 2;
+      user-select: none;
+    }
+    #weaponsel {
+      position: absolute;
+      top: 40px; left: 8px; color: #fff; font-family: sans-serif; font-size: 16px;
+      z-index: 2;
+      background: rgba(40,40,40,0.95);
+      padding: 8px 14px;
+      border-radius: 7px;
+      user-select: none;
+    }
+    #weaponsel span.selected {
+      color: #ff8;
+      font-weight: bold;
+      text-shadow: 0 0 7px #f80;
+    }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    Score: <span id="score">0</span> |
+    Level: <span id="level">1</span> |
+    Grenades: <span id="grenadectr">3</span> |
+    <span id="jetpackfuel" style="color:#7cf"></span>
+  </div>
+  <div id="weaponsel"></div>
+  <canvas id="game"></canvas>
+  <script>
+    // --- GLOBALS ---
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const VIEW_W = 800, VIEW_H = 600;
+    canvas.width = VIEW_W;
+    canvas.height = VIEW_H;
+
+    const MAP_W = 2400, MAP_H = 1800;
+
+    const scoreEl = document.getElementById("score");
+    const levelEl = document.getElementById("level");
+    const grenadectr = document.getElementById("grenadectr");
+    const jetpackfuelEl = document.getElementById("jetpackfuel");
+    const weaponselEl = document.getElementById("weaponsel");
+
+    let keys = {}, bullets = [], grenades = [], enemies = [], walls = [], particles = [], powerups = [], weaponpickups = [];
+    let player, score = 0, level = 1, gameOver = false, canJump = false;
+    let levelTransitioning = false;
+
+    const gravity = 0.6;
+    const jumpPower = -12;
+
+    // Camera
+    let camera = { x: 0, y: 0 };
+
+    // Mouse position for aiming
+    let mouseX = VIEW_W / 2, mouseY = VIEW_H / 2;
+
+    // Portal object
+    let portal = null;
+    let portalActive = false;
+    let portalAnimFrame = 0;
+
+    // --- WEAPON DATA ---
+    const weaponDefs = [
+      { name:"Pistol",   dmg:20, rof:16, spread:0, speed:13, pierce:0, bullets:1, color:'#ff0', ammo:-1, sound:"🔫" },
+      { name:"SMG",      dmg:10, rof:5,  spread:0, speed:14, pierce:0, bullets:1, color:'#7ff', ammo:120, sound:"🔈" },
+      { name:"AR",       dmg:18, rof:8,  spread:0, speed:15, pierce:0, bullets:1, color:'#aaf', ammo:60, sound:"🔉" },
+      { name:"Sniper",   dmg:80, rof:38, spread:0, speed:23, pierce:2, bullets:1, color:'#fff', ammo:12, sound:"🎯" },
+      { name:"RPG",      dmg:120,rof:52, spread:0, speed:8,  pierce:0, bullets:1, color:'#fb0', ammo:4,  sound:"💥", isExplosive:true },
+    ];
+    let weaponsUnlocked = [true, false, false, false, false];
+    const WEAPON_PICKUPS = ["SMG","AR","Sniper","RPG"];
+    let currentWeapon = 0;
+
+    // --- ENEMY DATA ---
+    const enemyTypes = [
+      {
+        name: "Walker",
+        color: "#e44",
+        w: 28, h: 32,
+        speed: 1.2,
+        hp: lvl => 1 + Math.floor(lvl / 2),
+        ai: function(e) {}
+      },
+      {
+        name: "Runner",
+        color: "#fc0",
+        w: 22, h: 24,
+        speed: 3.1,
+        hp: lvl => 1 + Math.floor(lvl/4),
+        ai: function(e) {}
+      },
+      {
+        name: "Tank",
+        color: "#54d",
+        w: 48, h: 46,
+        speed: 0.6,
+        hp: lvl => 6 + Math.floor(lvl),
+        ai: function(e) {}
+      },
+      {
+        name: "Jumper",
+        color: "#0cf",
+        w: 28, h: 32,
+        speed: 1.15,
+        hp: lvl => 1 + Math.floor(lvl / 2),
+        ai: function(e) {
+          if (!e.jumpCooldown) e.jumpCooldown = 40 + Math.random()*60;
+          e.jumpCooldown--;
+          if (e.jumpCooldown <= 0 && e.onGround) {
+            e.vy = -10 - Math.random()*2;
+            e.jumpCooldown = 70 + Math.random()*80;
+          }
+        }
+      },
+      {
+        name: "Shooter",
+        color: "#5f5",
+        w: 28, h: 32,
+        speed: 0.85,
+        hp: lvl => 2 + Math.floor(lvl/2),
+        ai: function(e) {
+          if (!e.shootCooldown) e.shootCooldown = 50+Math.random()*40;
+          e.shootCooldown--;
+          if (e.shootCooldown<=0) {
+            let px = player.x+player.w/2, py = player.y+player.h/2;
+            let ex = e.x+e.w/2, ey = e.y+e.h/2;
+            let ang = Math.atan2(py-ey, px-ex);
+            bullets.push({
+              x: ex + Math.cos(ang)*18,
+              y: ey + Math.sin(ang)*18,
+              vx: Math.cos(ang)*8,
+              vy: Math.sin(ang)*8,
+              r: 5,
+              color: "#5f5",
+              life: 48,
+              pierce:0,
+              dmg: 11,
+              fromEnemy: true
+            });
+            e.shootCooldown = 90 + Math.random()*70;
+          }
+        }
+      }
+    ];
+
+    // --- PLAYER ---
+    function resetGame(first = false) {
+      generateLevel(level);
+
+      // Pick safe spawn
+      const plat = walls[Math.floor(Math.random() * walls.length)];
+      const px = plat.x + Math.random() * Math.max(1, plat.w - 32);
+      const py = plat.y - 48;
+
+      player = {
+        x: px, y: py,
+        w: 30, h: 48,
+        vx: 0, vy: 0,
+        speed: 5,
+        color: "#0e9",
+        cooldown: 0,
+        grenades: first ? 3 : player ? player.grenades : 3,
+        grenadeCooldown: 0,
+        hp: first ? 3 : player ? player.hp : 3,
+        onGround: false,
+        facing: 1,
+        jetpack: false,
+        jetpackFuel: 160,
+        jetpackMaxFuel: 160,
+        hasJetpack: false,
+        weaponAmmo: [ -1, 120, 60, 12, 4 ],
+        powerups: {fireRate:0, invuln:0, heal:0, jetpack:0},
+        invuln: 0
+      };
+      currentWeapon = 0;
+      bullets = [];
+      grenades = [];
+      particles = [];
+      powerups = [];
+      weaponpickups = [];
+      portal = null;
+      portalActive = false;
+      portalAnimFrame = 0;
+      if (first) {
+        score = 0;
+        level = 1;
+        gameOver = false;
+        weaponsUnlocked = [true, false, false, false, false];
+      }
+      levelTransitioning = false;
+      updateCamera();
+    }
+
+    // --- LEVEL GENERATION ---
+    function generateLevel(level) {
+      walls = [];
+      enemies = [];
+      bullets = [];
+      grenades = [];
+      particles = [];
+      powerups = [];
+      portal = null;
+      portalActive = false;
+      weaponpickups = [];
+
+      // Ground
+      walls.push({ x: 0, y: MAP_H - 40, w: MAP_W, h: 40 });
+      // Platforms
+      let platCount = 15 + Math.floor(level * 1.5);
+      for (let i = 0; i < platCount; i++) {
+        let pw = 120 + Math.random() * 200;
+        let ph = 18;
+        let px = Math.random() * (MAP_W - pw - 40) + 20;
+        let py = Math.random() * (MAP_H - 250) + 100;
+        walls.push({ x: px, y: py, w: pw, h: ph });
+      }
+      // Enemies (random types)
+      let enemyCount = 8 + level * 3;
+      for (let i = 0; i < enemyCount; i++) {
+        let plat = walls[Math.floor(Math.random() * walls.length)];
+        let ex = plat.x + 20 + Math.random() * (plat.w - 40);
+        let ey = plat.y - 32;
+        // Choose enemy type weighted by level
+        let t = 0;
+        if (level > 12) t = Math.floor(Math.random()*enemyTypes.length);
+        else if (level > 5) t = Math.floor(Math.random()*Math.min(1+Math.floor(level/4),enemyTypes.length));
+        else t = 0;
+        if (level > 4 && Math.random()<0.3) t = 1; // runners appear early
+        if (level > 6 && Math.random()<0.25) t = 2; // tanks show up
+        if (level > 7 && Math.random()<0.21) t = 3; // jumpers
+        if (level > 10 && Math.random()<0.15) t = 4; // shooters
+        let type = enemyTypes[t];
+        enemies.push({
+          x: ex, y: ey,
+          w: type.w, h: type.h,
+          vx: (Math.random() < 0.5 ? -1 : 1) * type.speed,
+          vy: 0,
+          type: t,
+          color: type.color,
+          name: type.name,
+          speed: type.speed,
+          hp: type.hp(level),
+          onGround: false
+        });
+      }
+      // Powerups
+      for (let i = 0; i < 3+Math.floor(level/2); i++) {
+        let plat = walls[Math.floor(Math.random() * walls.length)];
+        let px = plat.x + 30 + Math.random() * (plat.w - 60);
+        let py = plat.y - 26;
+        let kind = Math.random();
+        if (kind < 0.2)      powerups.push({x:px,y:py,w:22,h:22,type:"jetpack"});
+        else if (kind < 0.4) powerups.push({x:px,y:py,w:22,h:22,type:"heal"});
+        else if (kind < 0.6) powerups.push({x:px,y:py,w:22,h:22,type:"fireRate"});
+        else if (kind < 0.8) powerups.push({x:px,y:py,w:22,h:22,type:"invuln"});
+      }
+      // Weapon pickups: after level 1, spawn one weapon at lowest ground point
+      if (level > 1) {
+        let weaponsLeft = [];
+        for (let i = 1; i < weaponDefs.length; ++i) {
+          if (!weaponsUnlocked[i]) weaponsLeft.push(i);
+        }
+        if (weaponsLeft.length) {
+          const widx = weaponsLeft[Math.floor(Math.random() * weaponsLeft.length)];
+          // Find lowest ground spot (ground wall)
+          let ground = walls[0];
+          let wx = ground.x + ground.w/2 - 16;
+          let wy = ground.y - 36;
+          weaponpickups.push({
+            x: wx, y: wy, w: 32, h: 32, weaponIdx: widx
+          });
+        }
+      }
+    }
+
+    // --- CONTROLS ---
+    window.addEventListener('keydown', (e) => {
+      keys[e.key.toLowerCase()] = true;
+      if ((e.key === " " || e.key === "ArrowUp" || e.key === "w") && (player.onGround || player.jetpack) && !gameOver) {
+        if (player.jetpack && player.jetpackFuel > 0) player.vy -= 1.2;
+        else if (player.onGround) {
+          player.vy = jumpPower;
+          player.onGround = false;
+        }
+      }
+      if (e.key.toLowerCase() === 'g') throwGrenade();
+      if ("12345".includes(e.key)) selectWeapon(Number(e.key)-1);
+      if (e.key === "q") prevWeapon();
+      if (e.key === "e") nextWeapon();
+    });
+    window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+
+    // Mouse position for aiming (relative to camera)
+    canvas.addEventListener('mousemove', (e) => {
+      let rect = canvas.getBoundingClientRect();
+      mouseX = (e.clientX - rect.left) * (VIEW_W / rect.width);
+      mouseY = (e.clientY - rect.top) * (VIEW_H / rect.height);
+    });
+
+    canvas.addEventListener('mousedown', (e) => {
+      if (gameOver) return;
+      if (e.button === 0) isShooting = true;
+      if (e.button === 2) throwGrenade();
+    });
+    canvas.addEventListener('mouseup', (e) => {
+      if (e.button === 0) isShooting = false;
+    });
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+    let isShooting = false;
+    function selectWeapon(idx) {
+      if (weaponsUnlocked[idx]) currentWeapon = idx;
+    }
+    function prevWeapon() {
+      let start = currentWeapon;
+      do {
+        currentWeapon = (currentWeapon + weaponDefs.length - 1) % weaponDefs.length;
+      } while (!weaponsUnlocked[currentWeapon] && currentWeapon !== start);
+    }
+    function nextWeapon() {
+      let start = currentWeapon;
+      do {
+        currentWeapon = (currentWeapon + 1) % weaponDefs.length;
+      } while (!weaponsUnlocked[currentWeapon] && currentWeapon !== start);
+    }
+    canvas.addEventListener('wheel', (e) => {
+      if (e.deltaY < 0) nextWeapon();
+      else prevWeapon();
+    });
+
+    // --- SHOOTING ---
+    function shoot() {
+      if (player.cooldown > 0) return;
+      let w = weaponDefs[currentWeapon];
+      if (w.ammo > 0 && player.weaponAmmo[currentWeapon] <= 0) return;
+      let gun = getGunTip();
+      let worldMouseX = camera.x + mouseX, worldMouseY = camera.y + mouseY;
+      let angle = Math.atan2(worldMouseY - gun.y, worldMouseX - gun.x);
+      for (let k = 0; k < w.bullets; k++) {
+        let a = angle;
+        let speed = w.speed;
+        if (w.isExplosive) {
+          grenades.push({
+            x: gun.x + Math.cos(a) * 18,
+            y: gun.y + Math.sin(a) * 18,
+            vx: Math.cos(a) * speed,
+            vy: Math.sin(a) * speed,
+            r: 12,
+            color: "#fb0",
+            timer: 32,
+            exploded: false,
+            rocket:true,
+            dmg:w.dmg
+          });
+        } else {
+          bullets.push({
+            x: gun.x + Math.cos(a) * 18,
+            y: gun.y + Math.sin(a) * 18,
+            vx: Math.cos(a) * speed,
+            vy: Math.sin(a) * speed,
+            r: (currentWeapon === 3 ? 6 : 5),
+            color: w.color,
+            life: 60,
+            pierce: w.pierce,
+            dmg: w.dmg
+          });
+        }
+      }
+      player.cooldown = Math.max(2, w.rof - player.powerups.fireRate*7);
+      if (w.ammo > 0) player.weaponAmmo[currentWeapon]--;
+      particles.push({
+        x: gun.x, y: gun.y-8, vx:0, vy:0, color:"#fff", life:12, txt:w.sound
+      });
+    }
+
+    function throwGrenade() {
+      if (player.grenades <= 0 || player.grenadeCooldown > 0) return;
+      let hand = getGunTip();
+      let worldMouseX = camera.x + mouseX, worldMouseY = camera.y + mouseY;
+      let angle = Math.atan2(worldMouseY - hand.y, worldMouseX - hand.x);
+      let speed = 11.5 + Math.random() * 1.5;
+      grenades.push({
+        x: hand.x + Math.cos(angle) * 12,
+        y: hand.y + Math.sin(angle) * 12,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 2,
+        r: 10,
+        color: "#7cf",
+        timer: 40,
+        exploded: false
+      });
+      player.grenades--;
+      player.grenadeCooldown = 25;
+    }
+
+    function getGunTip() {
+      let cx = player.x + player.w / 2;
+      let cy = player.y + player.h / 2 - 8;
+      let gunLen = 20;
+      let worldMouseX = camera.x + mouseX, worldMouseY = camera.y + mouseY;
+      let angle = Math.atan2(worldMouseY - cy, worldMouseX - cx);
+      player.facing = (worldMouseX >= cx) ? 1 : -1;
+      return {
+        x: cx + Math.cos(angle) * gunLen,
+        y: cy + Math.sin(angle) * gunLen,
+        angle: angle
+      };
+    }
+
+    // --- COLLISION ---
+    function rectsCollide(a, b) {
+      return (
+        a.x < b.x + b.w &&
+        a.x + a.w > b.x &&
+        a.y < b.y + b.h &&
+        a.y + a.h > b.y
+      );
+    }
+    function circleRectCol(cx, cy, cr, rx, ry, rw, rh) {
+      let testX = cx, testY = cy;
+      if (cx < rx) testX = rx;
+      else if (cx > rx + rw) testX = rx + rw;
+      if (cy < ry) testY = ry;
+      else if (cy > ry + rh) testY = ry + rh;
+      return Math.hypot(cx - testX, cy - testY) <= cr;
+    }
+
+    // --- CAMERA ---
+    function updateCamera() {
+      camera.x = player.x + player.w / 2 - VIEW_W / 2;
+      camera.y = player.y + player.h / 2 - VIEW_H / 2;
+      camera.x = Math.max(0, Math.min(MAP_W - VIEW_W, camera.x));
+      camera.y = Math.max(0, Math.min(MAP_H - VIEW_H, camera.y));
+    }
+
+    // --- UPDATE ---
+    function update() {
+      if (gameOver) return;
+
+      // Jetpack
+      if (player.hasJetpack && (keys[' '] || keys['arrowup'] || keys['w']) && player.jetpackFuel > 0) {
+        player.jetpack = true;
+        if (!player.onGround) {
+          player.vy -= 0.17;
+          player.jetpackFuel -= 1;
+          if (player.jetpackFuel < 0) player.jetpackFuel = 0;
+          particles.push({x:player.x+player.w/2,y:player.y+player.h+8,vx:(Math.random()-0.5)*2,vy:2+Math.random()*2,color:'#7cf',life:10});
+        }
+      } else {
+        player.jetpack = false;
+        if (player.onGround && player.hasJetpack && player.jetpackFuel < player.jetpackMaxFuel)
+          player.jetpackFuel += 1.2;
+      }
+
+      // Player movement
+      if (keys['arrowleft'] || keys['a']) player.vx = -player.speed;
+      else if (keys['arrowright'] || keys['d']) player.vx = player.speed;
+      else player.vx = 0;
+      player.vy += gravity;
+
+      player.onGround = false;
+      // Move X, collide
+      player.x += player.vx;
+      for (let wall of walls) {
+        if (rectsCollide(player, wall)) {
+          if (player.vx > 0) player.x = wall.x - player.w;
+          if (player.vx < 0) player.x = wall.x + wall.w;
+        }
+      }
+      // Move Y, collide
+      player.y += player.vy;
+      for (let wall of walls) {
+        if (rectsCollide(player, wall)) {
+          if (player.vy > 0) {
+            player.y = wall.y - player.h;
+            player.onGround = true;
+          }
+          if (player.vy < 0) player.y = wall.y + wall.h;
+          player.vy = 0;
+        }
+      }
+      player.x = Math.max(0, Math.min(MAP_W - player.w, player.x));
+      if (player.y > MAP_H) {
+        player.hp = 0;
+        gameOver = true;
+      }
+
+      if (player.cooldown > 0) player.cooldown--;
+      if (player.grenadeCooldown > 0) player.grenadeCooldown--;
+      if (player.invuln > 0) player.invuln--;
+
+      // Shooting
+      if (isShooting && !gameOver) shoot();
+
+      // Bullets
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        let b = bullets[i];
+        b.x += b.vx;
+        b.y += b.vy;
+        b.life--;
+        let hitWall = false;
+        for (let wall of walls) {
+          if (circleRectCol(b.x, b.y, b.r, wall.x, wall.y, wall.w, wall.h)) hitWall = true;
+        }
+        if (b.life <= 0 || hitWall ||
+          b.x < 0 || b.x > MAP_W || b.y < 0 || b.y > MAP_H) { bullets.splice(i, 1); continue; }
+        // Bullets hit enemy (only for player bullets)
+        if (!b.fromEnemy) {
+          for (let j = enemies.length - 1; j >= 0; j--) {
+            let e = enemies[j];
+            if (
+              b.x > e.x && b.x < e.x + e.w &&
+              b.y > e.y && b.y < e.y + e.h
+            ) {
+              e.hp -= b.dmg || 15;
+              if (b.pierce > 0) b.pierce--; else { bullets.splice(i, 1); }
+              if (e.hp <= 0) {
+                enemies.splice(j, 1);
+                score += 10;
+              }
+              break;
+            }
+          }
+        } else {
+          // Enemy bullet hits player
+          if (
+            b.x > player.x && b.x < player.x + player.w &&
+            b.y > player.y && b.y < player.y + player.h &&
+            player.invuln === 0
+          ) {
+            player.hp--;
+            player.invuln = 50;
+            bullets.splice(i, 1);
+            if (player.hp <= 0) {
+              gameOver = true;
+              setTimeout(() => {
+                if (confirm("Game Over! Score: " + score + "\nRestart?")) {
+                  level = 1;
+                  resetGame(true);
+                }
+              }, 150);
+              return;
+            }
+          }
+        }
+      }
+
+      // Grenades & Rockets
+      for (let i = grenades.length - 1; i >= 0; i--) {
+        let g = grenades[i];
+        if (g.exploded) {
+          grenades.splice(i, 1);
+          continue;
+        }
+        g.vy += gravity * 0.7;
+        g.x += g.vx;
+        g.y += g.vy;
+        // Bounce
+        for (let wall of walls) {
+          if (
+            g.y + g.r > wall.y &&
+            g.y - g.r < wall.y + wall.h &&
+            g.x + g.r > wall.x &&
+            g.x - g.r < wall.x + wall.w
+          ) {
+            if (g.vy > 0) {
+              g.y = wall.y - g.r;
+              g.vy *= -0.5;
+              g.vx *= 0.7;
+              if (Math.abs(g.vy) < 1.2) g.vy = 0;
+            }
+          }
+        }
+        g.timer--;
+        if (g.timer <= 0) {
+          explodeGrenade(g, g.rocket ? (g.dmg||120) : 60);
+          g.exploded = true;
+        }
+      }
+
+      // --- ENEMIES FOLLOW THE PLAYER ---
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        let e = enemies[i];
+        e.vy += gravity;
+
+        // Enemy AI
+        let t = typeof e.type==="number"?e.type:0;
+        let type = enemyTypes[t];
+
+        // All enemies: follow the player's x position
+        if (player.x + player.w/2 < e.x + e.w/2) {
+          e.vx = -type.speed;
+        } else if (player.x + player.w/2 > e.x + e.w/2) {
+          e.vx = type.speed;
+        } else {
+          e.vx = 0;
+        }
+        e.x += e.vx;
+
+        let onGround = false;
+        for (let wall of walls) {
+          if (rectsCollide(e, wall)) {
+            if (e.vx > 0) e.x = wall.x - e.w;
+            if (e.vx < 0) e.x = wall.x + wall.w;
+          }
+        }
+        e.y += e.vy;
+        for (let wall of walls) {
+          if (rectsCollide(e, wall)) {
+            if (e.vy > 0) e.y = wall.y - e.h, onGround = true;
+            if (e.vy < 0) e.y = wall.y + wall.h;
+            e.vy = 0;
+          }
+        }
+        e.onGround = onGround;
+        if (type.ai) type.ai(e);
+
+        // Stay in bounds
+        if (e.x < 0) e.x = 0;
+        if (e.x > MAP_W - e.w) e.x = MAP_W - e.w;
+        // Hit player
+        if (rectsCollide(e, player) && player.invuln === 0) {
+          player.hp--;
+          player.invuln = 50;
+          enemies.splice(i, 1);
+          if (player.hp <= 0) {
+            gameOver = true;
+            setTimeout(() => {
+              if (confirm("Game Over! Score: " + score + "\nRestart?")) {
+                level = 1;
+                resetGame(true);
+              }
+            }, 150);
+            return;
+          }
+          continue;
+        }
+      }
+
+      // Powerups
+      for (let i = powerups.length-1; i>=0; i--) {
+        let p = powerups[i];
+        if (rectsCollide(player, p)) {
+          if (p.type === "jetpack") {
+            player.hasJetpack = true;
+            player.jetpack = true;
+            player.jetpackFuel = player.jetpackMaxFuel;
+            showPopup("Jetpack!", "#7cf");
+          } else if (p.type === "heal") {
+            player.hp = Math.min(player.hp + 2, 6);
+            showPopup("Heal!", "#7f7");
+          } else if (p.type === "fireRate") {
+            player.powerups.fireRate = 4;
+            showPopup("Rapid Fire!", "#ff0");
+          } else if (p.type === "invuln") {
+            player.invuln = 200;
+            showPopup("Invulnerable!", "#fff");
+          }
+          powerups.splice(i,1);
+        }
+      }
+
+      // Weapon pickups
+      for (let i = weaponpickups.length-1; i >= 0; i--) {
+        let w = weaponpickups[i];
+        if (rectsCollide(player, w)) {
+          const idx = w.weaponIdx;
+          if (!weaponsUnlocked[idx]) {
+            weaponsUnlocked[idx] = true;
+            player.weaponAmmo[idx] += weaponDefs[idx].ammo;
+            showPopup("Unlocked: " + weaponDefs[idx].name, "#ff8");
+          } else {
+            player.weaponAmmo[idx] += weaponDefs[idx].ammo;
+            showPopup("Ammo +" + weaponDefs[idx].ammo, "#fff");
+          }
+          weaponpickups.splice(i,1);
+        }
+      }
+
+      // Powerup timers
+      if (player.powerups.fireRate > 0 && enemies.length === 0) player.powerups.fireRate = 0;
+      if (player.powerups.fireRate > 0) player.powerups.fireRate -= 1/60;
+
+      // Particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        let p = particles[i];
+        p.x += p.vx; p.y += p.vy; p.life--;
+        if (p.txt && p.life === 9) p.vy = -0.8;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      // Portal logic
+      if (!portalActive && enemies.length === 0 && !gameOver) {
+        if (!portal) {
+          let ground = walls[0];
+          let px = ground.x + ground.w/2 - 20;
+          let py = ground.y - 60;
+          portal = { x: px, y: py, w: 40, h: 60 };
+        }
+      }
+
+      if (portal && !portalActive && rectsCollide(player, portal)) {
+        portalActive = true;
+        portalAnimFrame = 0;
+        showPopup("TELEPORT!", "#7cf");
+        setTimeout(() => {
+          level++;
+          player.grenades = Math.min(player.grenades + 2, 4 + Math.floor(level / 2));
+          resetGame();
+        }, 1100);
+      }
+
+      updateCamera();
+    }
+
+    // --- GRENADE / RPG EXPLOSION ---
+    function explodeGrenade(g, dmg=60) {
+      for (let i = 0; i < 16; i++) {
+        let angle = Math.random() * Math.PI * 2, speed = 3 + Math.random() * 2;
+        particles.push({
+          x: g.x, y: g.y,
+          vx: Math.cos(angle) * speed * 1.2,
+          vy: Math.sin(angle) * speed * 1.2,
+          color: "#fca",
+          life: 20 + Math.random() * 10
+        });
+      }
+      let radius = 80;
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        let e = enemies[i];
+        let ex = e.x + e.w / 2, ey = e.y + e.h / 2;
+        if (Math.hypot(g.x - ex, g.y - ey) < radius) {
+          e.hp -= dmg;
+          if (e.hp <= 0) {
+            enemies.splice(i, 1);
+            score += 10;
+          }
+        }
+      }
+    }
+
+    // --- POPUP ---
+    let popups = [];
+    function showPopup(txt, color="#fff") {
+      popups.push({txt, color, life: 50});
+    }
+
+    // --- DRAW ---
+    function draw() {
+      ctx.clearRect(0, 0, VIEW_W, VIEW_H);
+
+      ctx.save();
+      ctx.translate(-camera.x, -camera.y);
+
+      // Walls
+      ctx.fillStyle = "#555";
+      for (let wall of walls)
+        ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+
+      // Powerups
+      for (let p of powerups) {
+        ctx.save();
+        ctx.translate(p.x+p.w/2, p.y+p.h/2);
+        if (p.type === "jetpack") {
+          ctx.fillStyle = "#7cf";
+          ctx.beginPath(); ctx.arc(0,0,10,0,Math.PI*2); ctx.fill();
+          ctx.fillStyle = "#fff";
+          ctx.fillRect(-4,2,8,10);
+        } else if (p.type === "heal") {
+          ctx.fillStyle="#7f7";
+          ctx.fillRect(-8,-8,16,16);
+          ctx.fillStyle="#fff";
+          ctx.fillRect(-3,-8,6,16);
+          ctx.fillRect(-8,-3,16,6);
+        } else if (p.type === "fireRate") {
+          ctx.fillStyle="#ff0";
+          ctx.beginPath(); ctx.arc(0,0,11,0,Math.PI*2); ctx.fill();
+          ctx.fillStyle="#f80";
+          ctx.beginPath(); ctx.arc(0,0,6,0,Math.PI*2); ctx.fill();
+        } else if (p.type === "invuln") {
+          ctx.strokeStyle="#fff"; ctx.lineWidth=4;
+          ctx.beginPath(); ctx.arc(0,0,12,0,Math.PI*2); ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Weapon pickups
+      for (let w of weaponpickups) {
+        ctx.save();
+        ctx.translate(w.x + w.w/2, w.y + w.h/2);
+        ctx.fillStyle = weaponDefs[w.weaponIdx].color;
+        ctx.fillRect(-15,-7,30,14);
+        ctx.font="bold 18px sans-serif";
+        ctx.fillStyle="#fff";
+        ctx.fillText(weaponDefs[w.weaponIdx].name, -20, -18);
+        ctx.restore();
+      }
+
+      // Portal
+      if (portal) {
+        ctx.save();
+        ctx.globalAlpha = portalActive ? 0.3 + 0.7*Math.abs(Math.sin(performance.now()/140)) : 1;
+        ctx.lineWidth = 6;
+        let px = portal.x + portal.w/2, py = portal.y + portal.h/2;
+        let r1 = portal.w/2 + 7 + Math.sin(performance.now()/160)*2,
+            r2 = portal.w/2 + 15 + Math.cos(performance.now()/200)*4;
+        ctx.strokeStyle = "#7ff";
+        ctx.beginPath();
+        for (let a=0; a<Math.PI*2; a+=Math.PI/28) {
+          let rr = r1 + Math.sin(a*6+portalAnimFrame/9)*4;
+          ctx.lineTo(px + Math.cos(a)*rr, py + Math.sin(a)*rr);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        let grad = ctx.createRadialGradient(px, py, 6, px, py, portal.w/2+9);
+        grad.addColorStop(0, "#bff");
+        grad.addColorStop(1, "#04f2");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(px, py, portal.w/2, portal.h/2, 0, 0, Math.PI*2);
+        ctx.fill();
+        ctx.restore();
+        if (portalActive) portalAnimFrame++;
+      }
+
+      // --- Draw Player ---
+      ctx.save();
+      let cx = player.x + player.w / 2;
+      let cy = player.y + player.h / 2;
+      let gun = getGunTip();
+      ctx.translate(cx, cy);
+      if (player.facing === -1) ctx.scale(-1, 1);
+
+      ctx.fillStyle = player.invuln>0?(player.invuln%24<12?"#fff":player.color):player.color;
+      ctx.fillRect(-player.w / 2, -player.h / 2, player.w, player.h);
+
+      // Jetpack flames
+      if (player.jetpack && player.hasJetpack && !player.onGround) {
+        ctx.fillStyle="#7cf";
+        ctx.beginPath();
+        ctx.moveTo(-8,player.h/2-6);
+        ctx.lineTo(0,player.h/2+16+Math.random()*5);
+        ctx.lineTo(8,player.h/2-6);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Gun arm
+      ctx.save();
+      let relAngle = gun.angle;
+      if (player.facing === -1) relAngle = Math.PI - relAngle;
+      ctx.rotate(relAngle);
+      ctx.fillStyle = "#bbb";
+      ctx.fillRect(2, -6, 18, 12);
+      ctx.fillStyle = "#444";
+      ctx.fillRect(18, -4, 15, 8);
+      ctx.restore();
+
+      ctx.restore();
+
+      // Player HP
+      for (let i = 0; i < player.hp; i++) {
+        ctx.beginPath();
+        ctx.arc(player.x + 12 * i + 4, player.y - 14, 6, 0, Math.PI * 2);
+        ctx.fillStyle = "#fff";
+        ctx.fill();
+      }
+      // Grenade count
+      for (let i = 0; i < player.grenades; i++) {
+        ctx.beginPath();
+        ctx.arc(player.x + 10 * i + 4, player.y - 30, 5, 0, Math.PI * 2);
+        ctx.fillStyle = "#7cf";
+        ctx.fill();
+      }
+      // Bullets
+      for (let b of bullets) {
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        ctx.fillStyle = b.color;
+        ctx.fill();
+      }
+      // Grenades
+      for (let g of grenades) {
+        ctx.beginPath();
+        ctx.arc(g.x, g.y, g.r, 0, Math.PI * 2);
+        ctx.fillStyle = g.color;
+        ctx.fill();
+        ctx.strokeStyle = "#fff";
+        ctx.stroke();
+      }
+      // Enemies
+      for (let e of enemies) {
+        ctx.fillStyle = e.color;
+        ctx.fillRect(e.x, e.y, e.w, e.h);
+        // Type indicator
+        ctx.font = "bold 13px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#fff";
+        ctx.fillText(enemyTypes[e.type||0].name[0], e.x+e.w/2, e.y-2);
+        // HP bar
+        ctx.fillStyle="#222";
+        ctx.fillRect(e.x, e.y-12, e.w,4);
+        ctx.fillStyle="#cf0";
+        ctx.fillRect(e.x, e.y-12, e.w*(e.hp/(enemyTypes[e.type||0].hp(level)||1)), 4);
+      }
+      // Particles
+      for (let p of particles) {
+        ctx.globalAlpha = Math.max(0.1, p.life / 25);
+        if (p.txt) {
+          ctx.font = "18px sans-serif";
+          ctx.fillStyle = "#fff";
+          ctx.fillText(p.txt, p.x, p.y);
+        } else {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+          ctx.fillStyle = p.color;
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // Popups
+      for (let i=popups.length-1;i>=0;i--) {
+        let p=popups[i];
+        ctx.globalAlpha = Math.max(0, p.life/50);
+        ctx.font="bold 28px sans-serif";
+        ctx.fillStyle = p.color;
+        ctx.fillText(p.txt, player.x+player.w/2, player.y-80 - (50-p.life)*1.7);
+        ctx.globalAlpha = 1;
+        p.life--;
+        if (p.life<=0) popups.splice(i,1);
+      }
+
+      ctx.restore();
+
+      // HUD update
+      scoreEl.textContent = score;
+      levelEl.textContent = level;
+      grenadectr.textContent = player.grenades;
+      jetpackfuelEl.textContent = player.hasJetpack ? ("Jetpack: " + Math.floor(player.jetpackFuel)) : "";
+
+      // Weapon HUD
+      let html = "";
+      for (let i=0;i<weaponDefs.length;i++) {
+        if (!weaponsUnlocked[i]) continue;
+        html += `<span class="${i===currentWeapon?'selected':''}">${i+1}: ${weaponDefs[i].name}`;
+        if (weaponDefs[i].ammo>0) html += ` [${player.weaponAmmo[i]}]`;
+        html += "</span>&nbsp;&nbsp;";
+      }
+      weaponselEl.innerHTML = html;
+
+      // Game Over
+      if (gameOver) {
+        ctx.font = "bold 60px sans-serif";
+        ctx.fillStyle = "#fff";
+        ctx.textAlign = "center";
+        ctx.fillText("GAME OVER", VIEW_W / 2, VIEW_H / 2);
+        ctx.font = "bold 28px sans-serif";
+        ctx.fillText("Score: " + score, VIEW_W / 2, VIEW_H / 2 + 50);
+      }
+    }
+
+    // --- GAME LOOP ---
+    function gameLoop() {
+      update();
+      draw();
+      requestAnimationFrame(gameLoop);
+    }
+
+    // --- START ---
+    resetGame(true);
+    gameLoop();
+
+    if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+      setTimeout(() => {
+        alert("Mobile Controls:\n- Tap left/right to move\n- Tap upper half to jump\n- Tap right side to shoot\n- Tap G or two-finger tap to throw grenade");
+      }, 500);
+    }
+  </script>
+</body>
+</html>

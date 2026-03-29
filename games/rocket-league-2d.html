@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ROCKET LEAGUE 2D</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;500;700&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: #050510;
+    overflow: hidden;
+    font-family: 'Orbitron', monospace;
+    color: #fff;
+  }
+
+  #canvas {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100vw; height: 100vh;
+    display: block;
+  }
+
+  #hud {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 48px;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  .team-score { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .team-label { font-family: 'Rajdhani', sans-serif; font-size: 13px; font-weight: 700; letter-spacing: 4px; text-transform: uppercase; }
+  .score-val  { font-size: 64px; font-weight: 900; line-height: 1; }
+
+  .team-blue .team-label  { color: #4fc3f7; }
+  .team-blue .score-val   { color: #4fc3f7; text-shadow: 0 0 24px #4fc3f7, 0 0 50px #4fc3f760; }
+  .team-orange .team-label { color: #ff8c00; }
+  .team-orange .score-val  { color: #ff8c00; text-shadow: 0 0 24px #ff8c00, 0 0 50px #ff8c0060; }
+
+  #title-center { text-align: center; }
+  #game-title { font-size: 12px; font-weight: 900; letter-spacing: 8px; color: #ffffff25; text-transform: uppercase; margin-bottom: 2px; }
+  #timer { font-size: 36px; font-weight: 700; color: #fff; text-shadow: 0 0 20px #ffffff70; letter-spacing: 3px; transition: color .3s, text-shadow .3s; }
+
+  #overlay {
+    position: fixed; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(5,5,16,.88);
+    gap: 18px;
+    backdrop-filter: blur(6px);
+    z-index: 20;
+  }
+  #overlay.hidden { display: none; }
+  #overlay-title  { font-size: 56px; font-weight: 900; letter-spacing: 5px; text-transform: uppercase; }
+  #overlay-edition { font-size: 22px; font-weight: 700; letter-spacing: 3px; color: #ff8c00; text-shadow: 0 0 20px #ff8c00; }
+  #overlay-sub    { font-family: 'Rajdhani', sans-serif; font-size: 17px; font-weight: 500; letter-spacing: 5px; color: #ffffff60; text-transform: uppercase; }
+
+  #start-btn {
+    margin-top: 14px; padding: 16px 60px;
+    background: transparent; border: 2px solid #4fc3f7;
+    color: #4fc3f7; font-family: 'Orbitron', monospace; font-size: 15px; font-weight: 700;
+    letter-spacing: 5px; cursor: pointer; text-transform: uppercase; transition: all .2s;
+    box-shadow: 0 0 20px #4fc3f750, inset 0 0 20px #4fc3f710;
+    pointer-events: all;
+  }
+  #start-btn:hover { background: #4fc3f718; box-shadow: 0 0 40px #4fc3f770, inset 0 0 25px #4fc3f725; transform: scale(1.04); }
+
+  #overlay-controls { font-family: 'Rajdhani', sans-serif; font-size: 13px; color: #ffffff35; letter-spacing: 2px; text-align: center; line-height: 2.2; margin-top: 6px; }
+
+  #goal-flash { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .12s; z-index: 15; }
+  #goal-text  {
+    position: fixed; top: 50%; left: 50%;
+    transform: translate(-50%,-50%) scale(0);
+    font-size: 80px; font-weight: 900; letter-spacing: 6px; text-transform: uppercase;
+    pointer-events: none; text-shadow: 0 0 40px currentColor;
+    transition: transform .18s cubic-bezier(.34,1.56,.64,1);
+    white-space: nowrap; z-index: 16;
+  }
+
+  #boost-hud {
+    position: fixed; bottom: 20px; left: 0; right: 0;
+    display: flex; justify-content: space-between; padding: 0 48px;
+    pointer-events: none; z-index: 10;
+  }
+  .boost-block { display: flex; flex-direction: column; gap: 4px; }
+  .boost-label { font-size: 10px; letter-spacing: 3px; color: #ffffff40; font-family: 'Rajdhani', sans-serif; }
+  .boost-track { width: 160px; height: 10px; background: #ffffff10; border-radius: 5px; overflow: hidden; }
+  .boost-fill  { height: 100%; border-radius: 5px; width: 100%; transition: background .2s; }
+
+  #controls-hint {
+    position: fixed; bottom: 8px; left: 0; right: 0;
+    display: flex; justify-content: space-between; padding: 0 48px;
+    font-family: 'Rajdhani', sans-serif; font-size: 11px; letter-spacing: 2px;
+    color: #ffffff25; pointer-events: none; z-index: 10;
+  }
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <div class="team-score team-blue">
+    <div class="team-label">Blue</div>
+    <div class="score-val" id="score-blue">0</div>
+  </div>
+  <div id="title-center">
+    <div id="game-title">Rocket League 2D</div>
+    <div id="timer">5:00</div>
+  </div>
+  <div class="team-score team-orange">
+    <div class="team-label">Orange</div>
+    <div class="score-val" id="score-orange">0</div>
+  </div>
+</div>
+
+<canvas id="canvas"></canvas>
+
+<div id="goal-flash"></div>
+<div id="goal-text"></div>
+
+<div id="overlay">
+  <div id="overlay-title" style="color:#4fc3f7;text-shadow:0 0 40px #4fc3f7">Rocket League</div>
+  <div id="overlay-edition">2D EDITION</div>
+  <div id="overlay-sub">2 Players · Local</div>
+  <button id="start-btn" onclick="startGame()">KICKOFF</button>
+  <div id="overlay-controls">
+    BLUE &nbsp;·&nbsp; WASD &nbsp;+&nbsp; SHIFT to boost<br>
+    ORANGE &nbsp;·&nbsp; ARROW KEYS &nbsp;+&nbsp; ENTER to boost
+  </div>
+</div>
+
+<div id="boost-hud">
+  <div class="boost-block" id="boost-blue">
+    <div class="boost-label">BOOST</div>
+    <div class="boost-track"><div class="boost-fill" id="fill-blue" style="background:#4fc3f7;box-shadow:0 0 10px #4fc3f7"></div></div>
+  </div>
+  <div class="boost-block" id="boost-orange" style="align-items:flex-end">
+    <div class="boost-label">BOOST</div>
+    <div class="boost-track"><div class="boost-fill" id="fill-orange" style="background:#ff8c00;box-shadow:0 0 10px #ff8c00"></div></div>
+  </div>
+</div>
+
+<div id="controls-hint">
+  <span>WASD · SHIFT boost</span>
+  <span>ARROWS · ENTER boost</span>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+// ── Dynamic sizing ────────────────────────────────────────────────────────────
+let W, H, GROUND, GOAL_H, GOAL_W, GOAL_Y, CAR_W, CAR_H, BALL_R;
+let JUMP_VY, DRIVE_FORCE, MAX_SPEED, BOOST_SPEED, GRAVITY;
+
+function resize() {
+  W = canvas.width  = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  const s = Math.min(W / 1280, H / 720);
+  GRAVITY     = 1400 * s;
+  GROUND      = H - Math.round(22 * s);
+  GOAL_H      = Math.round(260 * s);
+  GOAL_W      = Math.round(40  * s);
+  GOAL_Y      = GROUND - GOAL_H;
+  CAR_W       = Math.round(82  * s);
+  CAR_H       = Math.round(42  * s);
+  BALL_R      = Math.round(30  * s);
+  JUMP_VY     = -980  * s;
+  DRIVE_FORCE = 3400  * s;
+  MAX_SPEED   = 1050  * s;
+  BOOST_SPEED = 1900  * s;
+}
+
+resize();
+window.addEventListener('resize', () => { resize(); if (!gameRunning) { resetPositions(); draw(); } });
+
+// ── Constants ─────────────────────────────────────────────────────────────────
+const BOOST_MAX     = 100;
+const BOOST_DRAIN   = 38;
+const BOOST_REGEN   = 22;
+const BOOST_MULT    = 1.85;
+const FRICTION      = 0.72;
+const AIR_DRAG      = 0.997;
+const BALL_REST     = 0.72;
+const CAR_REST      = 0.52;
+const GAME_DURATION = 5 * 60;
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let keys = {}, scores = [0,0], timeLeft = GAME_DURATION;
+let gameRunning = false, lastTime = 0, goalCooldown = 0, particles = [];
+let cars, ball;
+
+// ── Car factory ───────────────────────────────────────────────────────────────
+function makeCar(xFrac, color, flip) {
+  return { x: W*xFrac - CAR_W/2, y: GROUND - CAR_H, vx:0, vy:0, onGround:true,
+           boost: BOOST_MAX, flip, color, jumpCount:0, trail:[], boostActive:false, angle:0 };
+}
+
+function resetPositions() {
+  cars = [ makeCar(0.20,'#4fc3f7', 1), makeCar(0.80,'#ff8c00',-1) ];
+  ball = { x: W/2, y: H/3, vx:(Math.random()-0.5)*300, vy:0, spin:0, angle:0 };
+  particles = [];
+}
+
+// ── Input ─────────────────────────────────────────────────────────────────────
+const BINDS = [
+  { left:'a', right:'d', up:'w', boost:'shift' },
+  { left:'arrowleft', right:'arrowright', up:'arrowup', boost:'enter' },
+];
+window.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase(); keys[k] = true;
+  if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)) e.preventDefault();
+});
+window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+// ── Particles ─────────────────────────────────────────────────────────────────
+function spawnBoost(car) {
+  for(let i=0;i<4;i++){
+    const a=Math.PI+car.flip*(Math.random()-0.5)*0.7;
+    particles.push({ x:car.x-car.flip*CAR_W*0.4, y:car.y+CAR_H*0.5,
+      vx:Math.cos(a)*(350+Math.random()*250), vy:Math.sin(a)*(180+Math.random()*120)-60,
+      life:0.22+Math.random()*0.12, maxLife:0.35, r:4+Math.random()*5, color:car.color });
+  }
+}
+function spawnGoal(side) {
+  const cx=side===0?W:0, col=side===0?'#ff8c00':'#4fc3f7';
+  for(let i=0;i<110;i++){
+    const a=Math.random()*Math.PI*2, sp=220+Math.random()*600;
+    particles.push({ x:cx, y:GOAL_Y+GOAL_H*Math.random(),
+      vx:Math.cos(a)*sp, vy:Math.sin(a)*sp-250,
+      life:1.0+Math.random()*0.7, maxLife:1.7, r:5+Math.random()*7, color:col });
+  }
+}
+function spawnHit(bx,by,vx,vy) {
+  for(let i=0;i<14;i++){
+    const a=Math.random()*Math.PI*2, sp=90+Math.random()*200;
+    particles.push({ x:bx, y:by, vx:Math.cos(a)*sp+vx*0.2, vy:Math.sin(a)*sp+vy*0.2,
+      life:0.3+Math.random()*0.2, maxLife:0.5, r:3+Math.random()*4, color:'#ffffff' });
+  }
+}
+
+// ── Physics ───────────────────────────────────────────────────────────────────
+function updateCar(car, bind, dt) {
+  const left=keys[bind.left], right=keys[bind.right], up=keys[bind.up];
+  const boosting=keys[bind.boost]&&car.boost>0;
+  car.boostActive=boosting;
+  const speedCap=boosting?BOOST_SPEED:MAX_SPEED;
+  const force=boosting?DRIVE_FORCE*BOOST_MULT:DRIVE_FORCE;
+
+  if(left)  { car.vx-=force*dt; car.flip=-1; }
+  if(right) { car.vx+=force*dt; car.flip= 1; }
+
+  const jk=`_j_${bind.up}`;
+  if(up&&!keys[jk]) {
+    if(car.onGround)            { car.vy=JUMP_VY; car.onGround=false; car.jumpCount=1; keys[jk]=true; }
+    else if(car.jumpCount===1)  { car.vy=JUMP_VY*0.82; car.jumpCount=2; keys[jk]=true; }
+  }
+  if(!up) delete keys[jk];
+
+  if(boosting) { car.boost=Math.max(0,car.boost-BOOST_DRAIN*dt); spawnBoost(car); }
+  else         { car.boost=Math.min(BOOST_MAX,car.boost+BOOST_REGEN*dt); }
+
+  if(!car.onGround) car.vy+=GRAVITY*dt;
+  car.vx*=car.onGround?Math.pow(FRICTION,dt*60):Math.pow(AIR_DRAG,dt*60);
+  car.vx=Math.max(-speedCap,Math.min(speedCap,car.vx));
+  car.x+=car.vx*dt; car.y+=car.vy*dt;
+
+  car.onGround=false;
+  if(car.y+CAR_H>=GROUND) { car.y=GROUND-CAR_H; car.vy=0; car.onGround=true; car.jumpCount=0; }
+
+  const inGoal=car.y+CAR_H>GOAL_Y;
+  const minX=inGoal?-GOAL_W:0, maxX=inGoal?W+GOAL_W-CAR_W:W-CAR_W;
+  if(car.x<minX){ car.x=minX; car.vx= Math.abs(car.vx)*0.4; }
+  if(car.x>maxX){ car.x=maxX; car.vx=-Math.abs(car.vx)*0.4; }
+  if(car.y<0)   { car.y=0;    car.vy= Math.abs(car.vy)*0.3; }
+
+  if(!car.onGround) { const ta=car.flip*Math.min(.38,Math.abs(car.vy)/2000)*(car.vy<0?-1:1); car.angle+=(ta-car.angle)*9*dt; }
+  else              { car.angle+=(0-car.angle)*16*dt; }
+
+  car.trail.push({x:car.x+CAR_W/2,y:car.y+CAR_H/2,boost:boosting});
+  if(car.trail.length>22) car.trail.shift();
+}
+
+function updateBall(dt) {
+  ball.vy+=GRAVITY*0.62*dt;
+  ball.vx*=Math.pow(.9995,dt*60); ball.vy*=Math.pow(.9995,dt*60);
+  ball.x+=ball.vx*dt; ball.y+=ball.vy*dt;
+  ball.angle+=ball.spin*dt; ball.spin*=Math.pow(.97,dt*60);
+
+  if(ball.y+BALL_R>=GROUND){ ball.y=GROUND-BALL_R; ball.vy=-Math.abs(ball.vy)*BALL_REST; ball.spin=ball.vx*.04; if(Math.abs(ball.vy)<50)ball.vy=0; }
+  if(ball.y-BALL_R<=0)     { ball.y=BALL_R; ball.vy=Math.abs(ball.vy)*BALL_REST; }
+
+  const inGoal=ball.y+BALL_R>GOAL_Y;
+  if(!inGoal){
+    if(ball.x-BALL_R<=0){ ball.x=BALL_R;    ball.vx= Math.abs(ball.vx)*BALL_REST; }
+    if(ball.x+BALL_R>=W){ ball.x=W-BALL_R;  ball.vx=-Math.abs(ball.vx)*BALL_REST; }
+  }
+}
+
+function carBallCollide(car) {
+  const cx=car.x+CAR_W/2, cy=car.y+CAR_H/2;
+  const dx=ball.x-cx, dy=ball.y-cy, dist=Math.sqrt(dx*dx+dy*dy);
+  const minD=BALL_R+Math.max(CAR_W,CAR_H)*0.44;
+  if(dist<minD&&dist>0.1){
+    const nx=dx/dist, ny=dy/dist;
+    const rvx=ball.vx-car.vx, rvy=ball.vy-car.vy, dot=rvx*nx+rvy*ny;
+    if(dot<0){
+      const imp=-(1+CAR_REST)*dot*0.62;
+      ball.vx+=imp*nx; ball.vy+=imp*ny; ball.spin+=imp*nx*0.08;
+      ball.x+=nx*(minD-dist); ball.y+=ny*(minD-dist);
+      spawnHit(ball.x,ball.y,ball.vx,ball.vy);
+    }
+  }
+}
+
+function checkGoal() {
+  if(goalCooldown>0)return;
+  if(ball.x+BALL_R>W&&ball.y>GOAL_Y) triggerGoal(0);
+  if(ball.x-BALL_R<0&&ball.y>GOAL_Y) triggerGoal(1);
+}
+
+function triggerGoal(scorer) {
+  scores[scorer]++;
+  document.getElementById('score-blue').textContent   = scores[0];
+  document.getElementById('score-orange').textContent = scores[1];
+  goalCooldown=3.5; spawnGoal(scorer===0?1:0);
+  const flash=document.getElementById('goal-flash'), gtext=document.getElementById('goal-text');
+  const col=scorer===0?'#4fc3f7':'#ff8c00';
+  flash.style.background=col+'18'; flash.style.boxShadow=`inset 0 0 120px ${col}60`; flash.style.opacity='1';
+  gtext.style.color=col; gtext.textContent='⚽  GOAL!'; gtext.style.transform='translate(-50%,-50%) scale(1)';
+  setTimeout(()=>{ flash.style.opacity='0'; gtext.style.transform='translate(-50%,-50%) scale(0)'; if(gameRunning)resetPositions(); },2300);
+}
+
+// ── Update ────────────────────────────────────────────────────────────────────
+function update(dt) {
+  updateParticles(dt);
+  if(goalCooldown>0){ goalCooldown-=dt; return; }
+  updateCar(cars[0],BINDS[0],dt); updateCar(cars[1],BINDS[1],dt);
+  updateBall(dt); carBallCollide(cars[0]); carBallCollide(cars[1]);
+  checkGoal();
+  timeLeft-=dt; if(timeLeft<=0){ timeLeft=0; endGame(); }
+  refreshHUD();
+}
+
+function updateParticles(dt) {
+  for(let i=particles.length-1;i>=0;i--){
+    const p=particles[i]; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=500*dt; p.life-=dt;
+    if(p.life<=0) particles.splice(i,1);
+  }
+}
+
+function refreshHUD() {
+  const m=Math.floor(timeLeft/60), s=Math.floor(timeLeft%60);
+  const el=document.getElementById('timer');
+  el.textContent=`${m}:${s.toString().padStart(2,'0')}`;
+  el.style.color=timeLeft<10?'#ff4444':'#fff';
+  el.style.textShadow=timeLeft<10?'0 0 24px #ff4444':'0 0 20px #ffffff70';
+
+  const bPct=cars[0].boost/BOOST_MAX, oPct=cars[1].boost/BOOST_MAX;
+  const bf=document.getElementById('fill-blue'), of_=document.getElementById('fill-orange');
+  bf.style.width=(bPct*100)+'%'; of_.style.width=(oPct*100)+'%';
+  bf.style.background=bPct>.5?'#4fc3f7':bPct>.2?'#ffff00':'#ff4444';
+  of_.style.background=oPct>.5?'#ff8c00':oPct>.2?'#ffff00':'#ff4444';
+  bf.style.boxShadow=`0 0 10px ${bf.style.background}`;
+  of_.style.boxShadow=`0 0 10px ${of_.style.background}`;
+}
+
+// ── Draw ──────────────────────────────────────────────────────────────────────
+function draw() {
+  ctx.clearRect(0,0,W,H);
+  drawBg(); drawField(); drawGoals(); drawParticles(); drawBall(); cars.forEach(drawCar);
+}
+
+function drawBg() {
+  const g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#08081e'); g.addColorStop(1,'#050510');
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  for(let i=0;i<11;i++){
+    ctx.fillStyle=i%2===0?'rgba(11,11,34,.04)':'rgba(9,9,29,.04)';
+    ctx.fillRect(i*(W/11),0,W/11,GROUND);
+  }
+}
+
+function drawField() {
+  ctx.fillStyle='#161630'; ctx.fillRect(0,GROUND,W,H-GROUND);
+  ctx.save(); ctx.shadowColor='#5050c0'; ctx.shadowBlur=28;
+  ctx.strokeStyle='#4040b0'; ctx.lineWidth=2.5;
+  ctx.beginPath(); ctx.moveTo(0,GROUND); ctx.lineTo(W,GROUND); ctx.stroke(); ctx.restore();
+
+  ctx.save(); ctx.strokeStyle='#ffffff18'; ctx.lineWidth=2;
+  ctx.setLineDash([16,18]);
+  ctx.beginPath(); ctx.moveTo(W/2,0); ctx.lineTo(W/2,GROUND); ctx.stroke();
+  ctx.setLineDash([]); ctx.restore();
+
+  ctx.save(); ctx.strokeStyle='#ffffff14'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.arc(W/2,GROUND-1,GROUND*.17,-Math.PI,0); ctx.stroke(); ctx.restore();
+}
+
+function drawGoals() {
+  ctx.save(); ctx.shadowColor='#ff8c00'; ctx.shadowBlur=30;
+  ctx.strokeStyle='#ff8c00'; ctx.lineWidth=4;
+  ctx.beginPath(); ctx.moveTo(0,GOAL_Y); ctx.lineTo(-GOAL_W,GOAL_Y); ctx.lineTo(-GOAL_W,GROUND); ctx.lineTo(0,GROUND); ctx.stroke();
+  ctx.fillStyle='#ff8c00'; ctx.beginPath(); ctx.arc(0,GOAL_Y,7,0,Math.PI*2); ctx.fill(); ctx.restore();
+
+  ctx.save(); ctx.shadowColor='#4fc3f7'; ctx.shadowBlur=30;
+  ctx.strokeStyle='#4fc3f7'; ctx.lineWidth=4;
+  ctx.beginPath(); ctx.moveTo(W,GOAL_Y); ctx.lineTo(W+GOAL_W,GOAL_Y); ctx.lineTo(W+GOAL_W,GROUND); ctx.lineTo(W,GROUND); ctx.stroke();
+  ctx.fillStyle='#4fc3f7'; ctx.beginPath(); ctx.arc(W,GOAL_Y,7,0,Math.PI*2); ctx.fill(); ctx.restore();
+
+  drawNet(-GOAL_W,GOAL_Y,GOAL_W,GOAL_H,'#ff8c0028');
+  drawNet(W,GOAL_Y,GOAL_W,GOAL_H,'#4fc3f728');
+}
+
+function drawNet(x,y,w,h,color) {
+  ctx.save(); ctx.strokeStyle=color; ctx.lineWidth=1;
+  const cols=4,rows=7;
+  for(let i=0;i<=cols;i++){ ctx.beginPath(); ctx.moveTo(x+w/cols*i,y); ctx.lineTo(x+w/cols*i,y+h); ctx.stroke(); }
+  for(let j=0;j<=rows;j++){ ctx.beginPath(); ctx.moveTo(x,y+h/rows*j); ctx.lineTo(x+w,y+h/rows*j); ctx.stroke(); }
+  ctx.restore();
+}
+
+function drawCar(car) {
+  for(let i=0;i<car.trail.length;i++){
+    const t=car.trail[i], a=i/car.trail.length;
+    ctx.save(); ctx.globalAlpha=a*0.28; ctx.fillStyle=t.boost?car.color:'#ffffff';
+    ctx.beginPath(); ctx.arc(t.x,t.y,a*CAR_W*0.18,0,Math.PI*2); ctx.fill(); ctx.restore();
+  }
+  ctx.save(); ctx.translate(car.x+CAR_W/2,car.y+CAR_H/2); ctx.rotate(car.angle);
+
+  if(car.boostActive){
+    ctx.save();
+    const fx=-car.flip*(CAR_W*0.52+14), fLen=CAR_W*0.45+Math.random()*CAR_W*0.3;
+    const fg=ctx.createLinearGradient(fx,0,fx-car.flip*fLen,0);
+    fg.addColorStop(0,car.color+'ff'); fg.addColorStop(.45,'#ffffff99'); fg.addColorStop(1,'#ffffff00');
+    ctx.fillStyle=fg; ctx.shadowColor=car.color; ctx.shadowBlur=30;
+    ctx.beginPath(); ctx.moveTo(fx,-CAR_H*.3); ctx.lineTo(fx-car.flip*fLen,0); ctx.lineTo(fx,CAR_H*.3); ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+
+  ctx.save(); ctx.shadowColor=car.color; ctx.shadowBlur=car.boostActive?30:14;
+  const bg=ctx.createLinearGradient(-CAR_W/2,-CAR_H/2,CAR_W/2,CAR_H/2);
+  bg.addColorStop(0,car.color+'ff'); bg.addColorStop(1,car.color+'88');
+  ctx.fillStyle=bg; rr(ctx,-CAR_W/2,-CAR_H/2,CAR_W,CAR_H,7); ctx.fill();
+  ctx.fillStyle='#0a0a1a'; ctx.globalAlpha=.82;
+  rr(ctx,-CAR_W/2+CAR_W*.14,-CAR_H/2+CAR_H*.14,CAR_W*.44,CAR_H*.54,4); ctx.fill();
+  ctx.globalAlpha=1; ctx.fillStyle='#ffffff2a';
+  rr(ctx,-CAR_W/2+CAR_W*.16,-CAR_H/2+CAR_H*.16,CAR_W*.38,CAR_H*.35,3); ctx.fill();
+  ctx.strokeStyle=car.color; ctx.lineWidth=1.8;
+  rr(ctx,-CAR_W/2,-CAR_H/2,CAR_W,CAR_H,7); ctx.stroke(); ctx.restore();
+
+  const wr=CAR_H*0.34;
+  [[-CAR_W*.31,CAR_H/2-2],[CAR_W*.31,CAR_H/2-2]].forEach(([wx,wy])=>{
+    ctx.save(); ctx.shadowColor=car.color; ctx.shadowBlur=10; ctx.fillStyle='#12122a';
+    ctx.beginPath(); ctx.arc(wx,wy,wr,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle=car.color; ctx.lineWidth=2.2; ctx.stroke();
+    ctx.strokeStyle=car.color+'80'; ctx.lineWidth=1.5;
+    for(let a=0;a<4;a++){
+      const ang=a*Math.PI/2+car.angle*2;
+      ctx.beginPath(); ctx.moveTo(wx,wy); ctx.lineTo(wx+Math.cos(ang)*wr*.65,wy+Math.sin(ang)*wr*.65); ctx.stroke();
+    }
+    ctx.restore();
+  });
+  ctx.restore();
+}
+
+function drawBall() {
+  ctx.save(); ctx.translate(ball.x,ball.y);
+  const sy=GROUND-ball.y;
+  if(sy>0&&sy<H*.8){
+    const sh=Math.max(.2,1-sy/(H*.5));
+    ctx.save(); ctx.globalAlpha=.22*sh; ctx.fillStyle='#000';
+    ctx.beginPath(); ctx.ellipse(0,sy,BALL_R*.9*sh,5*sh,0,0,Math.PI*2); ctx.fill(); ctx.restore();
+  }
+  const glow=ctx.createRadialGradient(0,0,BALL_R*.3,0,0,BALL_R*2.2);
+  glow.addColorStop(0,'#ffffff18'); glow.addColorStop(1,'#ffffff00');
+  ctx.fillStyle=glow; ctx.beginPath(); ctx.arc(0,0,BALL_R*2.2,0,Math.PI*2); ctx.fill();
+  ctx.shadowColor='#fff'; ctx.shadowBlur=22;
+  const bg2=ctx.createRadialGradient(-BALL_R*.32,-BALL_R*.32,BALL_R*.1,0,0,BALL_R);
+  bg2.addColorStop(0,'#ffffff'); bg2.addColorStop(.5,'#ccccee'); bg2.addColorStop(1,'#7878aa');
+  ctx.fillStyle=bg2; ctx.beginPath(); ctx.arc(0,0,BALL_R,0,Math.PI*2); ctx.fill();
+  ctx.rotate(ball.angle); ctx.strokeStyle='#33335575'; ctx.lineWidth=1.8;
+  for(let i=0;i<5;i++){
+    const a=(i/5)*Math.PI*2;
+    ctx.beginPath(); ctx.moveTo(Math.cos(a)*BALL_R*.88,Math.sin(a)*BALL_R*.88);
+    ctx.lineTo(Math.cos(a)*BALL_R*.5,Math.sin(a)*BALL_R*.5); ctx.stroke();
+  }
+  ctx.fillStyle='#ffffff65';
+  ctx.beginPath(); ctx.ellipse(-BALL_R*.28,-BALL_R*.28,BALL_R*.23,BALL_R*.14,-.5,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+function drawParticles() {
+  particles.forEach(p=>{
+    const t=p.life/p.maxLife;
+    ctx.save(); ctx.globalAlpha=t*.88; ctx.shadowColor=p.color; ctx.shadowBlur=14;
+    ctx.fillStyle=p.color; ctx.beginPath(); ctx.arc(p.x,p.y,p.r*t,0,Math.PI*2); ctx.fill(); ctx.restore();
+  });
+}
+
+function rr(ctx,x,y,w,h,r){
+  ctx.beginPath(); ctx.moveTo(x+r,y);
+  ctx.lineTo(x+w-r,y); ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+  ctx.lineTo(x+w,y+h-r); ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  ctx.lineTo(x+r,y+h); ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+  ctx.lineTo(x,y+r); ctx.quadraticCurveTo(x,y,x+r,y); ctx.closePath();
+}
+
+// ── Game loop ─────────────────────────────────────────────────────────────────
+function loop(ts) {
+  if(!gameRunning) return;
+  const dt=Math.min((ts-lastTime)/1000,.05); lastTime=ts;
+  update(dt); draw(); requestAnimationFrame(loop);
+}
+
+function startGame() {
+  scores=[0,0]; timeLeft=GAME_DURATION;
+  document.getElementById('score-blue').textContent='0';
+  document.getElementById('score-orange').textContent='0';
+  document.getElementById('overlay').classList.add('hidden');
+  goalCooldown=0; resetPositions(); gameRunning=true;
+  lastTime=performance.now(); requestAnimationFrame(loop);
+}
+
+function endGame() {
+  gameRunning=false;
+  document.getElementById('overlay').classList.remove('hidden');
+  const winner=scores[0]>scores[1]?'BLUE WINS':scores[1]>scores[0]?'ORANGE WINS':'DRAW';
+  const col=scores[0]>scores[1]?'#4fc3f7':scores[1]>scores[0]?'#ff8c00':'#ffffff';
+  document.getElementById('overlay-title').textContent=winner;
+  document.getElementById('overlay-title').style.color=col;
+  document.getElementById('overlay-title').style.textShadow=`0 0 40px ${col}`;
+  document.getElementById('overlay-sub').textContent=`${scores[0]}  —  ${scores[1]}`;
+  document.getElementById('overlay-edition').textContent='';
+  document.getElementById('start-btn').textContent='REMATCH';
+}
+
+resetPositions(); draw();
+</script>
+</body>
+</html>

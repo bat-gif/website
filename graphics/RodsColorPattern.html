@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Applesoft BASIC Star Pattern in JavaScript</title>
+    <style>
+        body {
+            color: white;
+            text-align: center;
+            background-color: black;
+            margin: 0;
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            margin: auto;
+        }
+        #controls {
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            margin: 10px;
+            cursor: pointer;
+            background-color: #333;
+            color: white;
+            border: none;
+            border-radius: 5px;
+        }
+        button:hover {
+            background-color: #555;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas" width="800" height="600"></canvas>
+    <div id="controls">
+        <button id="toggleAnimation">Switch Animation Mode</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById("canvas");
+        const ctx = canvas.getContext("2d");
+
+        let currentMode = 0;  // Default animation mode
+        const modes = [
+            "swirling",     // Mode 0
+            "zooming",      // Mode 1
+            "wave",         // Mode 2
+            "colorCycling", // Mode 3
+            "orbiting",     // Mode 4
+            "fractalPulse"  // Mode 5
+        ];
+
+        const maxPoints = 19;
+        const centerX = canvas.width / 2;
+        const centerY = canvas.height / 2;
+        const radius = 100;
+
+        // Draw functions for each mode
+        function drawSwirling() {
+            const twoPi = 2 * Math.PI;
+            let pointList = [];
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            for (let t = 0; t < twoPi; t += twoPi / maxPoints) {
+                let x = Math.cos(t + Date.now() / 1000) * radius + centerX;
+                let y = Math.sin(t + Date.now() / 1000) * radius + centerY;
+                pointList.push({ x, y });
+            }
+
+            for (let i = 0; i < pointList.length; i++) {
+                for (let j = i + 1; j < pointList.length; j++) {
+                    ctx.beginPath();
+                    ctx.moveTo(pointList[i].x, pointList[i].y);
+                    ctx.lineTo(pointList[j].x, pointList[j].y);
+                    ctx.strokeStyle = `rgb(${Math.random() * 255}, ${Math.random() * 255}, ${Math.random() * 255})`;
+                    ctx.stroke();
+                }
+            }
+        }
+
+        function drawZooming() {
+            const twoPi = 2 * Math.PI;
+            let pointList = [];
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            for (let t = 0; t < twoPi; t += twoPi / maxPoints) {
+                let scale = Math.abs(Math.sin(Date.now() / 1000)) * 1.5 + 0.5;
+                let x = Math.cos(t) * radius * scale + centerX;
+                let y = Math.sin(t) * radius * scale + centerY;
+                pointList.push({ x, y });
+            }
+
+            for (let i = 0; i < pointList.length; i++) {
+                for (let j = i + 1; j < pointList.length; j++) {
+                    ctx.beginPath();
+                    ctx.moveTo(pointList[i].x, pointList[i].y);
+                    ctx.lineTo(pointList[j].x, pointList[j].y);
+                    ctx.strokeStyle = `rgb(${Math.random() * 255}, ${Math.random() * 255}, ${Math.random() * 255})`;
+                    ctx.stroke();
+                }
+            }
+        }
+
+        function drawWave() {
+            const twoPi = 2 * Math.PI;
+            let pointList = [];
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            for (let t = 0; t < twoPi; t += twoPi / maxPoints) {
+                let waveOffset = Math.sin(Date.now() / 500 + t) * 30;
+                let x = Math.cos(t) * (radius + waveOffset) + centerX;
+                let y = Math.sin(t) * (radius + waveOffset) + centerY;
+                pointList.push({ x, y });
+            }
+
+            for (let i = 0; i < pointList.length; i++) {
+                for (let j = i + 1; j < pointList.length; j++) {
+                    ctx.beginPath();
+                    ctx.moveTo(pointList[i].x, pointList[i].y);
+                    ctx.lineTo(pointList[j].x, pointList[j].y);
+                    ctx.strokeStyle = `rgb(${Math.random() * 255}, ${Math.random() * 255}, ${Math.random() * 255})`;
+                    ctx.stroke();
+                }
+            }
+        }
+
+        function drawColorCycling() {
+            const twoPi = 2 * Math.PI;
+            let pointList = [];
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            for (let t = 0; t < twoPi; t += twoPi / maxPoints) {
+                let x = Math.cos(t) * radius + centerX;
+                let y = Math.sin(t) * radius + centerY;
+                pointList.push({ x, y });
+            }
+
+            for (let i = 0; i < pointList.length; i++) {
+                for (let j = i + 1; j < pointList.length; j++) {
+                    ctx.beginPath();
+                    ctx.moveTo(pointList[i].x, pointList[i].y);
+                    ctx.lineTo(pointList[j].x, pointList[j].y);
+                    ctx.strokeStyle = `hsl(${(Date.now() / 10) % 360}, 100%, 50%)`;
+                    ctx.stroke();
+                }
+            }
+        }
+
+        function drawOrbiting() {
+            const twoPi = 2 * Math.PI;
+            let pointList = [];
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            for (let t = 0; t < twoPi; t += twoPi / maxPoints) {
+                let x = Math.cos(t + Date.now() / 1000) * radius + centerX;
+                let y = Math.sin(t + Date.now() / 1000) * radius + centerY;
+                pointList.push({ x, y });
+            }
+
+            for (let i = 0; i < pointList.length; i++) {
+                for (let j = i + 1; j < pointList.length; j++) {
+                    ctx.beginPath();
+                    ctx.moveTo(pointList[i].x, pointList[i].y);
+                    ctx.lineTo(pointList[j].x, pointList[j].y);
+                    ctx.strokeStyle = `rgb(255, ${Math.abs(Math.sin(Date.now() / 500)) * 255}, 255)`;
+                    ctx.stroke();
+                }
+            }
+        }
+
+        function drawFractalPulse() {
+            const twoPi = 2 * Math.PI;
+            let pointList = [];
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            for (let t = 0; t < twoPi; t += twoPi / maxPoints) {
+                let scale = Math.abs(Math.sin(Date.now() / 500)) * 1.5 + 0.5;
+                let x = Math.cos(t) * radius * scale + centerX;
+                let y = Math.sin(t) * radius * scale + centerY;
+                pointList.push({ x, y });
+            }
+
+            for (let i = 0; i < pointList.length; i++) {
+                for (let j = i + 1; j < pointList.length; j++) {
+                    ctx.beginPath();
+                    ctx.moveTo(pointList[i].x, pointList[i].y);
+                    ctx.lineTo(pointList[j].x, pointList[j].y);
+                    ctx.strokeStyle = `rgb(${(Math.sin(Date.now() / 1000) * 255)}, ${(Math.cos(Date.now() / 1000) * 255)}, 200)`;
+                    ctx.stroke();
+                }
+            }
+        }
+
+        // Main drawing function
+        function draw() {
+            switch (modes[currentMode]) {
+                case "swirling": drawSwirling(); break;
+                case "zooming": drawZooming(); break;
+                case "wave": drawWave(); break;
+                case "colorCycling": drawColorCycling(); break;
+                case "orbiting": drawOrbiting(); break;
+                case "fractalPulse": drawFractalPulse(); break;
+            }
+            requestAnimationFrame(draw);
+        }
+
+        // Handle button click to switch animation mode
+        document.getElementById("toggleAnimation").addEventListener("click", () => {
+            currentMode = (currentMode + 1) % modes.length;
+        });
+
+        // Start the animation
+        draw();
+    </script>
+</body>
+</html>

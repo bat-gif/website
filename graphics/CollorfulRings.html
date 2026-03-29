@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Canvas Simulation</title>
+  <style>
+    body { margin: 0; display: flex; justify-content: center; align-items: center; height: 100vh; background-color: black; }
+    canvas { border: 1px solid white; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" width="640" height="400"></canvas>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+
+    let A = 65; // X position
+    let B = 10; // Y position
+    let R = 80; // Radius
+    let frameDelay = 50; // Delay between frames (in milliseconds)
+    let frameCount = 0; // To keep track of the frame count for smoothness
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height); // Clear the canvas
+      let sq, u, co, X1, Y1;
+      let slowFactor = 3; // This will control the smoothness and slowness of the animation
+
+      // Increase the frame count to control the speed of the pattern
+      frameCount++;
+
+      // Reduce the speed of the drawing by adjusting the loop steps
+      for (sq = 80; sq >= 0; sq -= 3.14159 * (frameCount % slowFactor === 0 ? 1 : 0.5)) {
+        u = 360;
+        co = Math.floor(Math.random() * 7) + 1;
+
+        if (co === 4) continue; // Skip color 4
+
+        ctx.strokeStyle = getColor(co); // Set color
+
+        for (let alpha = 0; alpha <= 360; alpha += 0.5) { // Adjust step size to slow down drawing
+          u += 3.1411;
+          X1 = Math.floor(R - sq * Math.cos(alpha - u) + 0.5);
+          Y1 = Math.floor(R + sq * Math.sin(alpha + u) - 0.5);
+
+          ctx.beginPath();
+          ctx.moveTo(A + X1, B + Y1);
+          ctx.lineTo(A + X1 + 1, B + Y1 + 1); // Draw a small line to create a pixel
+          ctx.stroke();
+        }
+      }
+
+      // Use requestAnimationFrame with a frame delay to slow down and smooth the animation
+      setTimeout(() => {
+        requestAnimationFrame(draw); // Delay the next frame
+      }, frameDelay);
+    }
+
+    function getColor(co) {
+      switch (co) {
+        case 1: return 'red';
+        case 2: return 'green';
+        case 3: return 'blue';
+        case 5: return 'yellow';
+        case 6: return 'cyan';
+        case 7: return 'magenta';
+        default: return 'white';
+      }
+    }
+
+    draw(); // Start drawing
+  </script>
+</body>
+</html>

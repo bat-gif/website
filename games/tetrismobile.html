@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Tetris with Mobile Support</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body {
+      background: #222;
+      color: #fff;
+      font-family: sans-serif;
+      text-align: center;
+      margin: 0;
+      padding: 0;
+    }
+    #game {
+      margin: 20px auto;
+      background: #111;
+      display: block;
+      border: 4px solid #444;
+    }
+    .controls {
+      margin: 20px auto;
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      max-width: 340px;
+    }
+    .controls button {
+      width: 60px;
+      height: 50px;
+      font-size: 1.5em;
+      background: #333;
+      color: #fff;
+      border: 2px solid #666;
+      border-radius: 8px;
+      margin: 2px;
+      touch-action: manipulation;
+    }
+    .score {
+      margin-top: 10px;
+      font-size: 1.3em;
+    }
+    @media (max-width: 600px) {
+      #game {
+        width: 95vw !important;
+        height: 190vw !important;
+      }
+      .controls {
+        max-width: 95vw;
+      }
+    }
+  </style>
+</head>
+<body>
+  <h1>Tetris</h1>
+  <canvas id="game" width="240" height="480"></canvas>
+  <div class="score" id="score">Score: 0</div>
+  <div class="controls">
+    <button id="left">&#8592;</button>
+    <button id="rotate">&#8635;</button>
+    <button id="right">&#8594;</button>
+    <button id="down">&#8595;</button>
+    <button id="softdrop">&#8617;</button>
+    <button id="harddrop">&#11015;</button> <!-- Added hard drop button -->
+  </div>
+  <script>
+    // Tetris Constants
+    const COLS = 10, ROWS = 20;
+    const BLOCK_SIZE = 24;
+    const COLORS = [
+      '#000', // 0 empty
+      '#f00', // 1 red
+      '#0f0', // 2 green
+      '#00f', // 3 blue
+      '#ff0', // 4 yellow
+      '#0ff', // 5 cyan
+      '#f0f', // 6 magenta
+      '#fa0'  // 7 orange
+    ];
+    const SHAPES = [
+      [],
+      [[1,1,1,1]],                           // I
+      [[2,2],[2,2]],                         // O
+      [[0,3,0],[3,3,3]],                     // T
+      [[0,4,4],[4,4,0]],                     // S
+      [[5,5,0],[0,5,5]],                     // Z
+      [[6,0,0],[6,6,6]],                     // J
+      [[0,0,7],[7,7,7]]                      // L
+    ];
+
+    // Game State
+    let board = [];
+    let current, next, pos, score = 0, gameOver = false;
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+
+    function resetBoard() {
+      board = Array.from({length: ROWS}, () => Array(COLS).fill(0));
+    }
+
+    function randomPiece() {
+      const id = Math.floor(Math.random() * 7) + 1;
+      return { id, shape: SHAPES[id].map(row => row.slice()) };
+    }
+
+    function startGame() {
+      resetBoard();
+      score = 0;
+      gameOver = false;
+      current = randomPiece();
+      next = randomPiece();
+      pos = {x: Math.floor(COLS/2)-1, y: 0};
+      loop();
+    }
+
+    function drawBlock(x, y, colorId) {
+      ctx.fillStyle = COLORS[colorId];
+      ctx.fillRect(x*BLOCK_SIZE, y*BLOCK_SIZE, BLOCK_SIZE-1, BLOCK_SIZE-1);
+    }
+
+    function drawBoard() {
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      for (let y=0; y<ROWS; ++y)
+        for (let x=0; x<COLS; ++x)
+          if (board[y][x]) drawBlock(x, y, board[y][x]);
+      // Draw current piece
+      current.shape.forEach((row, dy) =>
+        row.forEach((val, dx) => {
+          if (val) drawBlock(pos.x+dx, pos.y+dy, val);
+        })
+      );
+    }
+
+    function valid(offsetX=0, offsetY=0, testShape=null) {
+      const shape = testShape || current.shape;
+      for (let y=0; y<shape.length; ++y)
+        for (let x=0; x<shape[y].length; ++x)
+          if (shape[y][x]) {
+            let nx = pos.x + x + offsetX, ny = pos.y + y + offsetY;
+            if (nx<0 || nx>=COLS || ny<0 || ny>=ROWS) return false;
+            if (board[ny][nx]) return false;
+          }
+      return true;
+    }
+
+    function rotate(shape) {
+      const N = shape.length, M = shape[0].length;
+      let newShape = Array.from({length: M}, () => Array(N).fill(0));
+      for (let y=0; y<N; ++y)
+        for (let x=0; x<M; ++x)
+          newShape[x][N-1-y] = shape[y][x];
+      return newShape;
+    }
+
+    function mergePiece() {
+      current.shape.forEach((row, dy) =>
+        row.forEach((val, dx) => {
+          if (val) board[pos.y+dy][pos.x+dx] = val;
+        })
+      );
+    }
+
+    function clearLines() {
+      let cleared = 0;
+      for (let y=ROWS-1; y>=0; --y) {
+        if (board[y].every(val => val)) {
+          board.splice(y,1);
+          board.unshift(Array(COLS).fill(0));
+          cleared++;
+          y++;
+        }
+      }
+      score += [0,40,100,300,1200][cleared];
+      scoreEl.textContent = 'Score: ' + score;
+    }
+
+    function nextPiece() {
+      current = next;
+      next = randomPiece();
+      pos = {x: Math.floor(COLS/2)-1, y: 0};
+      if (!valid()) {
+        gameOver = true;
+      }
+    }
+
+    function move(dx,dy) {
+      if (!gameOver && valid(dx,dy)) {
+        pos.x += dx;
+        pos.y += dy;
+        drawBoard();
+      }
+    }
+
+    function doRotate() {
+      if (!gameOver) {
+        let newShape = rotate(current.shape);
+        if (valid(0,0,newShape)) {
+          current.shape = newShape;
+          drawBoard();
+        }
+      }
+    }
+
+    function softDrop() {
+      if (gameOver) return;
+      if (valid(0,1)) {
+        pos.y++;
+        drawBoard();
+      } else {
+        step();
+      }
+    }
+
+    // --- HARD DROP FUNCTIONALITY ---
+    function hardDrop() {
+      if (gameOver) return;
+      while (valid(0,1)) pos.y++;
+      step();
+      drawBoard();
+    }
+
+    function step() {
+      if (gameOver) return;
+      if (valid(0,1)) {
+        pos.y++;
+      } else {
+        mergePiece();
+        clearLines();
+        nextPiece();
+      }
+      drawBoard();
+    }
+
+    let lastTime = 0, interval = 500;
+    function loop(ts=0) {
+      if (gameOver) {
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 32px sans-serif';
+        ctx.fillText('Game Over',BLOCK_SIZE,canvas.height/2);
+        return;
+      }
+      if (!lastTime) lastTime = ts;
+      if (ts - lastTime > interval) {
+        step();
+        lastTime = ts;
+      }
+      requestAnimationFrame(loop);
+    }
+
+    // Keyboard
+    document.addEventListener('keydown', e => {
+      if (gameOver) return;
+      if (e.code === 'ArrowLeft') move(-1,0);
+      else if (e.code === 'ArrowRight') move(1,0);
+      else if (e.code === 'ArrowDown') softDrop();
+      else if (e.code === 'ArrowUp') doRotate();
+      else if (e.code === 'Space') hardDrop(); // Spacebar for hard drop
+      else if (e.code === 'Enter') softDrop();
+    });
+
+    // Touch Controls
+    document.getElementById('left').addEventListener('touchstart', e => { e.preventDefault(); move(-1,0); });
+    document.getElementById('right').addEventListener('touchstart', e => { e.preventDefault(); move(1,0); });
+    document.getElementById('down').addEventListener('touchstart', e => { e.preventDefault(); softDrop(); });
+    document.getElementById('rotate').addEventListener('touchstart', e => { e.preventDefault(); doRotate(); });
+    document.getElementById('softdrop').addEventListener('touchstart', e => { e.preventDefault(); softDrop(); });
+    document.getElementById('harddrop').addEventListener('touchstart', e => { e.preventDefault(); hardDrop(); }); // Touch for hard drop
+
+    // Also support clicks for desktop
+    document.getElementById('left').addEventListener('click', () => move(-1,0));
+    document.getElementById('right').addEventListener('click', () => move(1,0));
+    document.getElementById('down').addEventListener('click', softDrop);
+    document.getElementById('rotate').addEventListener('click', doRotate);
+    document.getElementById('softdrop').addEventListener('click', softDrop);
+    document.getElementById('harddrop').addEventListener('click', hardDrop);
+
+    startGame();
+  </script>
+</body>
+</html>

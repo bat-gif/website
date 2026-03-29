@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Tower Defense - Wireframe</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: Arial, sans-serif;
+            background: #000;
+            color: #0f0;
+            overflow: hidden;
+        }
+        
+        #canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            font-size: 18px;
+            z-index: 10;
+        }
+        
+        #stats {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            font-size: 14px;
+            z-index: 10;
+        }
+        
+        .stat-line {
+            margin: 10px 0;
+        }
+        
+        #controls {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            font-size: 12px;
+            background: rgba(0, 0, 0, 0.9);
+            padding: 15px;
+            border: 1px solid #0f0;
+            z-index: 10;
+            max-height: 90vh;
+            overflow-y: auto;
+            width: 250px;
+        }
+        
+        button {
+            background: #0f0;
+            color: #000;
+            border: none;
+            padding: 8px 12px;
+            margin: 5px 0;
+            cursor: pointer;
+            font-weight: bold;
+            width: 100%;
+            font-size: 11px;
+        }
+        
+        button:hover {
+            background: #00ff00;
+        }
+        
+        button:disabled {
+            background: #666;
+            cursor: not-allowed;
+        }
+        
+        button.active {
+            background: #ffff00;
+            color: #000;
+        }
+        
+        .section-title {
+            margin-top: 15px;
+            margin-bottom: 8px;
+            font-weight: bold;
+            border-bottom: 1px solid #0f0;
+            padding-bottom: 5px;
+        }
+        
+        .tower-buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 5px;
+        }
+        
+        .tower-buttons button {
+            margin: 0;
+            padding: 6px 4px;
+            font-size: 10px;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    
+    <div id="ui">
+        <div class="stat-line">💰 Gold: <span id="gold">200</span></div>
+        <div class="stat-line">❤️ Health: <span id="health">30</span></div>
+        <div class="stat-line">🌊 Wave: <span id="wave">0</span></div>
+    </div>
+    
+    <div id="stats">
+        <div class="stat-line">Towers: <span id="towerCount">0</span></div>
+        <div class="stat-line">Enemies: <span id="enemyCount">0</span></div>
+    </div>
+    
+    <div id="controls">
+        <div style="margin-bottom: 10px; font-weight: bold;">⚔️ TOWER DEFENSE</div>
+        
+        <div id="towerInfo" style="margin-bottom: 10px; color: #0f0;"></div>
+        
+        <div class="section-title">Tower Types</div>
+        <div class="tower-buttons">
+            <button id="towerBasic">🟢 Basic ($50)</button>
+            <button id="towerRapid">🔵 Rapid ($75)</button>
+            <button id="towerSniper">🟣 Sniper ($100)</button>
+            <button id="towerSplash">🟡 Splash ($120)</button>
+        </div>
+        
+        <div class="section-title">Upgrades (100g each)</div>
+        <button id="upgradeDamage">⬆️ Damage</button>
+        <button id="upgradeSpeed">⬆️ Fire Speed</button>
+        <button id="upgradeRange">⬆️ Range</button>
+        
+        <div class="section-title">Game</div>
+        <button id="startWave">▶️ Start Wave</button>
+        <button id="resetGame">🔄 Reset</button>
+        
+        <div style="margin-top: 15px; font-size: 10px; color: #888;">
+            <strong>Controls:</strong><br>
+            Click: Place tower<br>
+            Space: Start wave<br>
+            Right drag: Rotate<br>
+            Scroll: Zoom
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="game.js"></script>
+</body>
+</html>

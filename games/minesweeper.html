@@ -1,0 +1,778 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Minesweeper — Single File (Accessible, Themed, Leaderboard)</title>
+  <style>
+  :root{
+    --cell-size: 32px;
+    --bg: #e6eef6;
+    --cell: #cfe0f5;
+    --cell-revealed: #f3f6fb;
+    --border: #9fb7d9;
+    --flag: #d9534f;
+    --text: #0b2540;
+    --muted: #234;
+    --accent: #2b6fbf;
+    --success: #2e8b57;
+  }
+
+  [data-theme="dark"]{
+    --bg: #0f1720;
+    --cell: #132033;
+    --cell-revealed: #0b2130;
+    --border: #1f2f40;
+    --flag: #ff6b6b;
+    --text: #e6f0ff;
+    --muted: #9fb7d9;
+    --accent: #5aa0ff;
+    --success: #61d18a;
+    background-color: var(--bg);
+  }
+
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;
+    background:linear-gradient(180deg,#f6fbff,var(--bg));
+    color:var(--text);
+    display:flex;
+    align-items:flex-start;
+    justify-content:center;
+    padding:24px;
+    transition: background-color 300ms ease, color 300ms ease;
+  }
+
+  .container{ width:100%; max-width:980px; }
+
+  h1{margin:0 0 12px 0;font-size:1.6rem}
+
+  .controls{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+
+  .controls label{
+    display:flex;
+    gap:6px;
+    align-items:center;
+    font-size:0.95rem;
+    background:rgba(255,255,255,0.6);
+    padding:6px 8px;
+    border-radius:6px;
+  }
+
+  .custom-control { display:flex; align-items:center; gap:6px; }
+
+  .controls input[type="number"],
+  .controls select{
+    width:80px;
+    padding:4px 6px;
+    border-radius:4px;
+    border:1px solid var(--border);
+    background:transparent;
+    color:var(--text);
+  }
+
+  .controls button{
+    padding:8px 10px;
+    border:none;
+    background:var(--accent);
+    color:white;
+    border-radius:6px;
+    cursor:pointer;
+  }
+
+  button.primary{ background:var(--accent); }
+  #flagToggle{ background:#6c757d; }
+  #themeToggle{ background:#6c757d; }
+
+  .status{
+    margin-left:auto;
+    display:flex;
+    gap:12px;
+    align-items:center;
+  }
+
+  .result{
+    font-weight:700;
+    min-width:140px;
+    text-align:right;
+  }
+
+  #boardWrap{
+    background:linear-gradient(#cfe3f9,#eaf4ff);
+    padding:10px;
+    border-radius:10px;
+    border:1px solid var(--border);
+    transition: background-color 300ms ease, border-color 300ms ease;
+  }
+
+  .board{
+    display:grid;
+    gap:4px;
+    touch-action: manipulation;
+    user-select:none;
+    outline: none;
+  }
+
+  .cell{
+    width:var(--cell-size);
+    height:var(--cell-size);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:var(--cell);
+    border-radius:6px;
+    border:2px solid rgba(255,255,255,0.6);
+    box-shadow:0 2px 0 rgba(0,0,0,0.06) inset;
+    font-weight:700;
+    cursor:pointer;
+    font-size:14px;
+    color:var(--text);
+    transition: transform 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+    transform-origin:center;
+  }
+
+  .cell:focus{
+    box-shadow:0 0 0 3px rgba(90,160,255,0.25);
+    transform:translateY(-2px);
+    z-index:1;
+    outline:none;
+  }
+
+  .cell.revealed{
+    background:var(--cell-revealed);
+    border:1px solid #c6d4e9;
+    box-shadow:none;
+    cursor:default;
+    transform:none;
+  }
+
+  .cell.flagged{
+    background:var(--cell);
+    position:relative;
+    transform:translateY(-2px);
+  }
+
+  .flag{ color:var(--flag); font-size:18px; transform:translateY(-1px); display:inline-block; animation: flag-bounce 350ms ease; }
+
+  @keyframes flag-bounce {
+    0% { transform: translateY(-4px) scale(0.9); opacity:0.0; }
+    60% { transform: translateY(0) scale(1.05); opacity:1; }
+    100% { transform: translateY(-1px) scale(1); opacity:1; }
+  }
+
+  .cell.mine{ background:#ffdede; }
+  .cell.mine.revealed{ background:#ffcccc; }
+
+  .cell.number-1{ color: #0b3b8a; }
+  .cell.number-2{ color: #1a7a2a; }
+  .cell.number-3{ color: #a21f1f; }
+  .cell.number-4{ color: #2b2b9a; }
+  .cell.number-5{ color: #7a2b2b; }
+  .cell.number-6{ color: #0b7a7a; }
+  .cell.number-7{ color: #333; }
+  .cell.number-8{ color: #555; }
+
+  .best-times{
+    display:flex;
+    gap:12px;
+    flex-wrap:wrap;
+    margin-top:8px;
+  }
+
+  .best-times .entry{
+    background:rgba(255,255,255,0.8);
+    padding:8px;
+    border-radius:6px;
+    min-width:160px;
+    border:1px solid var(--border);
+  }
+
+  .score-actions{ margin-top:8px; }
+
+  .info{margin-top:10px;font-size:0.9rem;color:var(--muted)}
+
+  @media (max-width:600px){
+    :root{ --cell-size:28px }
+    .controls label{font-size:0.85rem}
+  }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>Minesweeper</h1>
+
+    <section class="controls" aria-label="Game controls">
+      <label>
+        Difficulty
+        <select id="difficulty" aria-label="Select difficulty">
+          <option value="beginner">Beginner (9×9, 10)</option>
+          <option value="intermediate">Intermediate (16×16, 40)</option>
+          <option value="expert">Expert (16×30, 99)</option>
+          <option value="custom">Custom</option>
+        </select>
+      </label>
+
+      <label class="custom-control" id="customControls" hidden>
+        Rows
+        <input id="rows" type="number" min="5" max="30" value="9" aria-label="Rows">
+      </label>
+      <label class="custom-control" id="customControls2" hidden>
+        Cols
+        <input id="cols" type="number" min="5" max="30" value="9" aria-label="Columns">
+      </label>
+      <label class="custom-control" id="customControls3" hidden>
+        Mines
+        <input id="mines" type="number" min="1" value="10" aria-label="Number of mines">
+      </label>
+
+      <button id="newGame" class="primary" aria-label="Start new game">New Game</button>
+      <button id="flagToggle" title="Toggle flag mode (use for mobile)" aria-pressed="false">Flag: Off</button>
+      <button id="themeToggle" aria-pressed="false" title="Toggle theme">Theme: Light</button>
+
+      <div class="status" role="status" aria-live="polite">
+        <div>Mines: <span id="minesLeft">0</span></div>
+        <div>Time: <span id="timer">0</span>s</div>
+        <div id="result" class="result" aria-atomic="true"></div>
+      </div>
+    </section>
+
+    <section id="boardWrap">
+      <div id="board" class="board" role="grid" aria-label="Minesweeper board"></div>
+    </section>
+
+    <section class="scoreboard" aria-label="Best times">
+      <h2>Best Times</h2>
+      <div id="bestTimes" class="best-times" aria-live="polite"></div>
+      <div class="score-actions">
+        <button id="clearScores">Clear Best Times</button>
+      </div>
+    </section>
+
+    <footer class="info">
+      Left click or Enter/Space to reveal. Right click or "F" to flag. On mobile use "Flag" toggle or long-press. Use arrow keys to move focus.
+    </footer>
+  </main>
+
+  <script>
+  // Minesweeper — single-file app
+  // Features: difficulty presets, custom, best-times (localStorage), keyboard navigation,
+  // screen-reader labels, animations, theme toggle, mobile-friendly flagging.
+
+  (function () {
+    const boardEl = document.getElementById('board');
+    const rowsInput = document.getElementById('rows');
+    const colsInput = document.getElementById('cols');
+    const minesInput = document.getElementById('mines');
+    const newGameBtn = document.getElementById('newGame');
+    const flagToggleBtn = document.getElementById('flagToggle');
+    const themeToggleBtn = document.getElementById('themeToggle');
+    const difficultySel = document.getElementById('difficulty');
+    const customControls = document.getElementById('customControls');
+    const customControls2 = document.getElementById('customControls2');
+    const customControls3 = document.getElementById('customControls3');
+
+    const minesLeftEl = document.getElementById('minesLeft');
+    const timerEl = document.getElementById('timer');
+    const resultEl = document.getElementById('result');
+    const bestTimesEl = document.getElementById('bestTimes');
+    const clearScoresBtn = document.getElementById('clearScores');
+
+    const PRESETS = {
+      beginner: { rows: 9, cols: 9, mines: 10, label: 'Beginner' },
+      intermediate: { rows: 16, cols: 16, mines: 40, label: 'Intermediate' },
+      expert: { rows: 16, cols: 30, mines: 99, label: 'Expert' },
+      custom: { rows: 9, cols: 9, mines: 10, label: 'Custom' }
+    };
+
+    let rows = 9, cols = 9, mines = 10;
+    let grid = [];
+    let firstClick = true;
+    let timer = null;
+    let seconds = 0;
+    let flagsPlaced = 0;
+    let gameOver = false;
+    let flagMode = false;
+    let focusedCell = { r: 0, c: 0 };
+    let currentDifficulty = 'beginner';
+
+    const STORAGE_KEY = 'minesweeper.bestTimes.v1';
+    let bestTimes = loadBestTimes();
+
+    const THEME_KEY = 'minesweeper.theme.v1';
+    applySavedTheme();
+
+    function applyPreset(presetKey) {
+      const preset = PRESETS[presetKey];
+      rows = preset.rows;
+      cols = preset.cols;
+      mines = preset.mines;
+      rowsInput.value = rows;
+      colsInput.value = cols;
+      minesInput.value = mines;
+      const maxMines = Math.max(1, rows * cols - 1);
+      minesInput.max = maxMines;
+    }
+
+    function setControlsFromInputs() {
+      rows = clampNumber(parseInt(rowsInput.value), 5, 30) || 9;
+      cols = clampNumber(parseInt(colsInput.value), 5, 30) || 9;
+      const maxMines = Math.max(1, rows * cols - 1);
+      mines = clampNumber(parseInt(minesInput.value), 1, maxMines) || Math.min(10, maxMines);
+      minesInput.max = maxMines;
+    }
+
+    function clampNumber(n, a, b) { return Math.max(a, Math.min(b, n)); }
+
+    function newGame(fromPreset = false) {
+      if (!fromPreset) {
+        if (currentDifficulty !== 'custom') applyPreset(currentDifficulty);
+        else setControlsFromInputs();
+      } else {
+        applyPreset(currentDifficulty);
+      }
+
+      stopTimer();
+      seconds = 0;
+      timerEl.textContent = '0';
+      firstClick = true;
+      flagsPlaced = 0;
+      gameOver = false;
+      flagMode = false;
+      flagToggleBtn.textContent = 'Flag: Off';
+      flagToggleBtn.setAttribute('aria-pressed', 'false');
+      resultEl.textContent = '';
+      grid = [];
+
+      for (let r = 0; r < rows; r++) {
+        grid[r] = [];
+        for (let c = 0; c < cols; c++) {
+          grid[r][c] = { mine: false, adjacent: 0, revealed: false, flagged: false };
+        }
+      }
+      focusedCell = { r: 0, c: 0 };
+      renderBoard();
+      updateMinesLeft();
+      renderBestTimes();
+    }
+
+    function startTimer() {
+      if (timer) return;
+      timer = setInterval(() => {
+        seconds++;
+        timerEl.textContent = seconds;
+      }, 1000);
+    }
+    function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
+
+    function renderBoard() {
+      boardEl.innerHTML = '';
+      boardEl.style.gridTemplateColumns = `repeat(${cols}, var(--cell-size))`;
+      boardEl.style.gridTemplateRows = `repeat(${rows}, var(--cell-size))`;
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const cell = document.createElement('button');
+          cell.className = 'cell';
+          cell.dataset.r = r;
+          cell.dataset.c = c;
+          cell.setAttribute('role', 'gridcell');
+          cell.setAttribute('tabindex', -1);
+          cell.setAttribute('aria-label', `Row ${r + 1} Column ${c + 1}. Covered.`);
+          cell.setAttribute('aria-pressed', 'false');
+
+          cell.addEventListener('click', onCellClick);
+          cell.addEventListener('contextmenu', onCellRightClick);
+          cell.addEventListener('keydown', onCellKeyDown);
+          cell.addEventListener('focus', () => {
+            focusedCell = { r: +cell.dataset.r, c: +cell.dataset.c };
+          });
+
+          let pressTimer = null;
+          cell.addEventListener('touchstart', (e) => {
+            if (gameOver) return;
+            pressTimer = setTimeout(() => {
+              onCellLongPress(+cell.dataset.r, +cell.dataset.c);
+            }, 600);
+          }, { passive: true });
+          cell.addEventListener('touchend', () => clearTimeout(pressTimer));
+
+          cell.addEventListener('mousedown', (e) => { e.preventDefault(); });
+
+          boardEl.appendChild(cell);
+        }
+      }
+      updateCellTabIndexes();
+      refreshCells();
+      const first = boardEl.querySelector('.cell');
+      if (first) first.focus();
+    }
+
+    function updateCellTabIndexes() {
+      const cells = boardEl.querySelectorAll('.cell');
+      cells.forEach(el => {
+        const r = +el.dataset.r, c = +el.dataset.c;
+        if (r === focusedCell.r && c === focusedCell.c) {
+          el.setAttribute('tabindex', 0);
+        } else {
+          el.setAttribute('tabindex', -1);
+        }
+      });
+    }
+
+    function refreshCells() {
+      const cells = boardEl.children;
+      for (let i = 0; i < cells.length; i++) {
+        const el = cells[i];
+        const r = +el.dataset.r, c = +el.dataset.c;
+        const data = grid[r][c];
+
+        el.className = 'cell';
+        el.textContent = '';
+        el.disabled = false;
+        el.setAttribute('aria-label', `Row ${r + 1} Column ${c + 1}. ${data.revealed ? 'Revealed.' : 'Covered.'} ${data.flagged ? ' Flagged.' : ''}`);
+        el.setAttribute('aria-pressed', data.revealed ? 'true' : 'false');
+
+        if (data.revealed) {
+          el.classList.add('revealed');
+          el.disabled = true;
+          if (data.mine) {
+            el.classList.add('mine');
+            el.textContent = '💣';
+            el.setAttribute('aria-label', `Row ${r + 1} Column ${c + 1}. Mine revealed.`);
+          } else if (data.adjacent > 0) {
+            el.textContent = data.adjacent;
+            el.classList.add(`number-${data.adjacent}`);
+            el.setAttribute('aria-label', `Row ${r + 1} Column ${c + 1}. ${data.adjacent} adjacent mines.`);
+          } else {
+            el.setAttribute('aria-label', `Row ${r + 1} Column ${c + 1}. Empty.`);
+          }
+        } else {
+          if (data.flagged) {
+            el.classList.add('flagged');
+            el.innerHTML = '<span class="flag" aria-hidden="true">🚩</span>';
+          }
+        }
+      }
+    }
+
+    function onCellClick(e) {
+      if (gameOver) return;
+      const r = +e.currentTarget.dataset.r;
+      const c = +e.currentTarget.dataset.c;
+      if (flagMode) {
+        toggleFlag(r, c);
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) {
+        toggleFlag(r, c);
+        return;
+      }
+      revealCell(r, c);
+    }
+
+    function onCellRightClick(e) {
+      e.preventDefault();
+      if (gameOver) return;
+      const r = +e.currentTarget.dataset.r;
+      const c = +e.currentTarget.dataset.c;
+      toggleFlag(r, c);
+    }
+
+    function onCellLongPress(r, c) {
+      toggleFlag(r, c);
+    }
+
+    function onCellKeyDown(e) {
+      if (gameOver) return;
+      const r = +e.currentTarget.dataset.r;
+      const c = +e.currentTarget.dataset.c;
+
+      switch (e.key) {
+        case 'Enter':
+        case ' ':
+          e.preventDefault();
+          revealCell(r, c);
+          break;
+        case 'f':
+        case 'F':
+          e.preventDefault();
+          toggleFlag(r, c);
+          break;
+        case 'ArrowUp':
+          e.preventDefault();
+          moveFocus(-1, 0);
+          break;
+        case 'ArrowDown':
+          e.preventDefault();
+          moveFocus(1, 0);
+          break;
+        case 'ArrowLeft':
+          e.preventDefault();
+          moveFocus(0, -1);
+          break;
+        case 'ArrowRight':
+          e.preventDefault();
+          moveFocus(0, 1);
+          break;
+        default:
+          break;
+      }
+    }
+
+    function moveFocus(dr, dc) {
+      focusedCell.r = clampNumber(focusedCell.r + dr, 0, rows - 1);
+      focusedCell.c = clampNumber(focusedCell.c + dc, 0, cols - 1);
+      updateCellTabIndexes();
+      const selector = `.cell[data-r="${focusedCell.r}"][data-c="${focusedCell.c}"]`;
+      const el = boardEl.querySelector(selector);
+      if (el) el.focus();
+    }
+
+    function toggleFlag(r, c) {
+      const cell = grid[r][c];
+      if (cell.revealed) return;
+      cell.flagged = !cell.flagged;
+      flagsPlaced += cell.flagged ? 1 : -1;
+      updateMinesLeft();
+      refreshCells();
+      checkWin();
+    }
+
+    function updateMinesLeft() {
+      minesLeftEl.textContent = Math.max(0, mines - flagsPlaced);
+    }
+
+    function revealCell(r, c) {
+      if (grid[r][c].flagged || grid[r][c].revealed) return;
+      if (firstClick) {
+        placeMines(r, c);
+        computeAdjacents();
+        firstClick = false;
+        startTimer();
+      }
+      const cell = grid[r][c];
+      if (cell.mine) {
+        cell.revealed = true;
+        gameLost();
+        return;
+      }
+      floodReveal(r, c);
+      refreshCells();
+      checkWin();
+    }
+
+    function placeMines(firstR, firstC) {
+      let available = [];
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if (Math.abs(r - firstR) <= 1 && Math.abs(c - firstC) <= 1) continue;
+          available.push([r, c]);
+        }
+      }
+      shuffleArray(available);
+      const placeCount = Math.min(mines, available.length);
+      for (let i = 0; i < placeCount; i++) {
+        const [r, c] = available[i];
+        grid[r][c].mine = true;
+      }
+    }
+
+    function computeAdjacents() {
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if (grid[r][c].mine) { grid[r][c].adjacent = -1; continue; }
+          let count = 0;
+          iterateNeighbors(r, c, (nr, nc) => { if (grid[nr][nc].mine) count++; });
+          grid[r][c].adjacent = count;
+        }
+      }
+    }
+
+    function floodReveal(r, c) {
+      const stack = [[r, c]];
+      while (stack.length) {
+        const [cr, cc] = stack.pop();
+        const cell = grid[cr][cc];
+        if (cell.revealed || cell.flagged) continue;
+        cell.revealed = true;
+        if (cell.adjacent === 0) {
+          iterateNeighbors(cr, cc, (nr, nc) => {
+            if (!grid[nr][nc].revealed && !grid[nr][nc].mine) {
+              stack.push([nr, nc]);
+            }
+          });
+        }
+      }
+    }
+
+    function iterateNeighbors(r, c, fn) {
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          const nr = r + dr, nc = c + dc;
+          if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) fn(nr, nc);
+        }
+      }
+    }
+
+    function checkWin() {
+      let unrevealedNonMines = 0;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const cell = grid[r][c];
+          if (!cell.revealed && !cell.mine) unrevealedNonMines++;
+        }
+      }
+      if (unrevealedNonMines === 0) gameWon();
+    }
+
+    function revealAllMines() {
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if (grid[r][c].mine) grid[r][c].revealed = true;
+        }
+      }
+    }
+
+    function gameLost() {
+      gameOver = true;
+      stopTimer();
+      revealAllMines();
+      refreshCells();
+      resultEl.textContent = 'You Lost 💥';
+      resultEl.style.color = '';
+    }
+
+    function gameWon() {
+      gameOver = true;
+      stopTimer();
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if (grid[r][c].mine) grid[r][c].flagged = true;
+        }
+      }
+      refreshCells();
+      resultEl.textContent = `You Won 🎉 (${seconds}s)`;
+      resultEl.style.color = 'var(--success)';
+      const label = PRESETS[currentDifficulty].label;
+      const prev = bestTimes[label];
+      if (!prev || seconds < prev.time) {
+        bestTimes[label] = { time: seconds, date: new Date().toISOString() };
+        saveBestTimes();
+        renderBestTimes();
+      }
+    }
+
+    function loadBestTimes() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch (e) {
+        return {};
+      }
+    }
+    function saveBestTimes() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(bestTimes));
+      } catch (e) { /* ignore */ }
+    }
+    function renderBestTimes() {
+      bestTimesEl.innerHTML = '';
+      const difficulties = ['Beginner', 'Intermediate', 'Expert'];
+      difficulties.forEach((label) => {
+        const entry = document.createElement('div');
+        entry.className = 'entry';
+        const title = document.createElement('div');
+        title.textContent = label;
+        const content = document.createElement('div');
+        content.style.marginTop = '6px';
+        const data = bestTimes[label];
+        if (data) {
+          const date = new Date(data.date);
+          content.textContent = `${data.time}s — ${date.toLocaleString()}`;
+        } else {
+          content.textContent = '—';
+        }
+        entry.appendChild(title);
+        entry.appendChild(content);
+        bestTimesEl.appendChild(entry);
+      });
+    }
+
+    clearScoresBtn.addEventListener('click', () => {
+      if (!confirm('Clear all best times?')) return;
+      bestTimes = {};
+      saveBestTimes();
+      renderBestTimes();
+    });
+
+    function applySavedTheme() {
+      const saved = localStorage.getItem(THEME_KEY) || 'light';
+      document.documentElement.setAttribute('data-theme', saved === 'dark' ? 'dark' : 'light');
+      themeToggleBtn.textContent = `Theme: ${saved === 'dark' ? 'Dark' : 'Light'}`;
+      themeToggleBtn.setAttribute('aria-pressed', saved === 'dark' ? 'true' : 'false');
+    }
+    themeToggleBtn.addEventListener('click', () => {
+      const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+      const next = current === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem(THEME_KEY, next);
+      themeToggleBtn.textContent = `Theme: ${next === 'dark' ? 'Dark' : 'Light'}`;
+      themeToggleBtn.setAttribute('aria-pressed', next === 'dark' ? 'true' : 'false');
+    });
+
+    function shuffleArray(arr) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+    }
+
+    difficultySel.addEventListener('change', () => {
+      currentDifficulty = difficultySel.value;
+      if (currentDifficulty === 'custom') {
+        customControls.hidden = false;
+        customControls2.hidden = false;
+        customControls3.hidden = false;
+      } else {
+        customControls.hidden = true;
+        customControls2.hidden = true;
+        customControls3.hidden = true;
+        applyPreset(currentDifficulty);
+      }
+      newGame(true);
+    });
+
+    newGameBtn.addEventListener('click', () => {
+      if (currentDifficulty === 'custom') setControlsFromInputs();
+      else applyPreset(currentDifficulty);
+      newGame();
+    });
+
+    flagToggleBtn.addEventListener('click', () => {
+      flagMode = !flagMode;
+      flagToggleBtn.textContent = `Flag: ${flagMode ? 'On' : 'Off'}`;
+      flagToggleBtn.setAttribute('aria-pressed', flagMode ? 'true' : 'false');
+    });
+
+    rowsInput.addEventListener('change', () => { if (currentDifficulty === 'custom') newGame(); });
+    colsInput.addEventListener('change', () => { if (currentDifficulty === 'custom') newGame(); });
+    minesInput.addEventListener('change', () => { if (currentDifficulty === 'custom') newGame(); });
+
+    boardEl.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    difficultySel.value = 'beginner';
+    currentDifficulty = 'beginner';
+    applyPreset(currentDifficulty);
+    newGame(true);
+
+    window.minesweeper = {
+      newGame: newGame,
+      getBestTimes: () => Object.assign({}, bestTimes)
+    };
+  })();
+  </script>
+</body>
+</html>

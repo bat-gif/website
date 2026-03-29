@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Snake — Single File</title>
+  <style>
+    :root{
+      --bg:#0b1220;
+      --card:#0f1724;
+      --accent:#1dd1a1;
+      --muted:#9aa6b2;
+      --danger:#ff6b6b;
+      --glass: rgba(255,255,255,0.02);
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+      background:linear-gradient(180deg,#041021 0%, #07182b 100%);
+      color:#e6eef6;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:24px;
+    }
+
+    .wrap{
+      max-width:760px;
+      width:100%;
+      text-align:center;
+    }
+
+    h1{margin:0 0 8px;font-size:28px}
+
+    .hud{
+      display:flex;
+      gap:12px;
+      justify-content:space-between;
+      align-items:center;
+      margin-bottom:12px;
+      color:var(--muted);
+    }
+    .hud .controls-row{display:flex;gap:8px}
+    .btn{
+      background:var(--glass);
+      border:1px solid rgba(255,255,255,0.04);
+      color:inherit;
+      padding:8px 12px;
+      border-radius:8px;
+      cursor:pointer;
+    }
+    .btn:active{transform:translateY(1px)}
+
+    .board-wrap{
+      margin:0 auto;
+      width:100%;
+      max-width:560px;
+      position:relative;
+      display:grid;
+      place-items:center;
+      gap:8px;
+    }
+
+    canvas{
+      background:linear-gradient(180deg,#06121a,#081823);
+      display:block;
+      width:100%;
+      max-width:560px;
+      height:auto;
+      border-radius:10px;
+      box-shadow:0 10px 30px rgba(3,8,12,0.6), inset 0 1px 0 rgba(255,255,255,0.03);
+    }
+
+    .overlay{
+      position:absolute;
+      inset:0;
+      display:grid;
+      place-items:center;
+      background:linear-gradient(180deg, rgba(1,4,8,0.45), rgba(1,4,8,0.6));
+      border-radius:10px;
+    }
+    .hidden{display:none}
+
+    .overlay-card{
+      background:var(--card);
+      padding:20px;
+      border-radius:12px;
+      min-width:220px;
+      color:#eaf6f0;
+      box-shadow:0 6px 18px rgba(2,6,10,0.6);
+    }
+    .overlay-card h2{margin:0 0 8px}
+    .overlay-card p{margin:0 0 12px;color:var(--muted)}
+
+    .instructions{color:var(--muted);margin-top:12px;font-size:14px}
+
+    /* Touch controls */
+    .touch-controls{
+      display:none;
+      margin-top:12px;
+      gap:8px;
+      justify-content:center;
+      align-items:center;
+      user-select:none;
+    }
+    .touch-row{display:flex;gap:8px}
+    .touch-btn{
+      min-width:56px;
+      height:56px;
+      border-radius:10px;
+      border:0;
+      background:rgba(255,255,255,0.03);
+      color:var(--muted);
+      font-size:18px;
+    }
+
+    /* Show touch controls on small screens */
+    @media (max-width:520px){
+      #touchControls{display:flex}
+      .hud{flex-direction:column;align-items:flex-start;gap:8px}
+      .hud .controls-row{order:2}
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>Snake</h1>
+
+    <div class="hud">
+      <div>Score: <span id="score">0</span></div>
+      <div>High: <span id="highscore">0</span></div>
+      <div class="controls-row">
+        <button id="btnPause" class="btn">Pause</button>
+        <button id="btnRestart" class="btn">Restart</button>
+      </div>
+    </div>
+
+    <div class="board-wrap">
+      <!-- internal resolution is 480x480, CSS will scale it responsively -->
+      <canvas id="game" width="480" height="480" aria-label="Snake game"></canvas>
+
+      <div id="overlay" class="overlay hidden">
+        <div class="overlay-card">
+          <h2 id="overlayTitle">Game Over</h2>
+          <p id="overlayMessage">Press Restart or Enter</p>
+          <button id="overlayRestart" class="btn">Restart</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="instructions">
+      <p>Use arrow keys or WASD to move. Space to pause. On touch: use the on-screen arrows.</p>
+    </div>
+
+    <div id="touchControls" class="touch-controls" aria-hidden="true">
+      <button data-dir="up" class="touch-btn">↑</button>
+      <div class="touch-row">
+        <button data-dir="left" class="touch-btn">←</button>
+        <button data-dir="down" class="touch-btn">↓</button>
+        <button data-dir="right" class="touch-btn">→</button>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // Single-file Snake game (canvas + embedded CSS/JS)
+    (function () {
+      const canvas = document.getElementById('game');
+      const ctx = canvas.getContext('2d');
+      const scoreEl = document.getElementById('score');
+      const highEl = document.getElementById('highscore');
+      const overlay = document.getElementById('overlay');
+      const overlayTitle = document.getElementById('overlayTitle');
+      const overlayMessage = document.getElementById('overlayMessage');
+      const btnPause = document.getElementById('btnPause');
+      const btnRestart = document.getElementById('btnRestart');
+      const overlayRestart = document.getElementById('overlayRestart');
+
+      // Touch control buttons
+      const touchControls = document.getElementById('touchControls');
+      const touchButtons = touchControls ? touchControls.querySelectorAll('[data-dir]') : [];
+
+      // Config
+      const COLS = 24;
+      const ROWS = 24;
+      const startSpeed = 7; // updates per second
+      const speedIncrement = 0.2; // increase when eating
+
+      // Game state
+      let pixelSize = Math.floor((canvas.clientWidth || 480) / COLS);
+      let snake = [];
+      let dir = { x: 1, y: 0 };
+      let nextDir = { x: 1, y: 0 }; // buffered input
+      let apple = { x: 10, y: 10 };
+      let running = false;
+      let paused = false;
+      let lastTime = 0;
+      let accumulator = 0;
+      let tickInterval = 1000 / startSpeed;
+      let speed = startSpeed;
+      let grow = 0;
+      let score = 0;
+      let highscore = parseInt(localStorage.getItem('snakeHigh') || '0', 10);
+
+      highEl.textContent = highscore;
+
+      // Initialize game
+      function reset() {
+        snake = [
+          { x: 8, y: 12 },
+          { x: 7, y: 12 },
+          { x: 6, y: 12 }
+        ];
+        dir = { x: 1, y: 0 };
+        nextDir = { x: 1, y: 0 };
+        placeApple();
+        running = true;
+        paused = false;
+        grow = 0;
+        score = 0;
+        speed = startSpeed;
+        tickInterval = 1000 / speed;
+        scoreEl.textContent = score;
+        btnPause.textContent = 'Pause';
+        hideOverlay();
+      }
+
+      function placeApple() {
+        // random empty cell
+        while (true) {
+          const x = Math.floor(Math.random() * COLS);
+          const y = Math.floor(Math.random() * ROWS);
+          if (!snake.some(s => s.x === x && s.y === y)) {
+            apple = { x, y };
+            return;
+          }
+        }
+      }
+
+      function gameOver() {
+        running = false;
+        overlayTitle.textContent = 'Game Over';
+        overlayMessage.textContent = `Score: ${score}`;
+        showOverlay();
+        // save highscore
+        if (score > highscore) {
+          highscore = score;
+          localStorage.setItem('snakeHigh', String(highscore));
+          highEl.textContent = highscore;
+          overlayTitle.textContent = 'New High Score!';
+        }
+      }
+
+      function update() {
+        // apply buffered direction (disallow 180-degree turn)
+        if ((nextDir.x !== -dir.x || nextDir.y !== -dir.y) && (nextDir.x !== dir.x || nextDir.y !== dir.y)) {
+          dir = nextDir;
+        }
+
+        const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+
+        // wall collision -> game over
+        if (head.x < 0 || head.x >= COLS || head.y < 0 || head.y >= ROWS) {
+          gameOver();
+          return;
+        }
+
+        // self collision
+        if (snake.some(s => s.x === head.x && s.y === head.y)) {
+          gameOver();
+          return;
+        }
+
+        snake.unshift(head);
+
+        // apple?
+        if (head.x === apple.x && head.y === apple.y) {
+          score += 1;
+          grow += 1 + Math.floor(speed / 4); // small variable growth
+          speed += speedIncrement; // speed up
+          tickInterval = 1000 / speed;
+          scoreEl.textContent = score;
+          placeApple();
+        }
+
+        if (grow > 0) {
+          grow--;
+        } else {
+          snake.pop();
+        }
+      }
+
+      function draw() {
+        // clear
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // draw grid background subtle
+        ctx.fillStyle = '#07151f';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // draw apple
+        drawCell(apple.x, apple.y, '#ff4d4d');
+
+        // draw snake
+        for (let i = snake.length - 1; i >= 0; i--) {
+          const seg = snake[i];
+          const shade = i === 0 ? '#00f5a0' : `rgba(21,154,128,${Math.max(0.25, 1 - i / 20)})`;
+          drawCell(seg.x, seg.y, shade, i === 0);
+        }
+      }
+
+      function drawCell(cx, cy, color, head = false) {
+        const x = cx * pixelSize;
+        const y = cy * pixelSize;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        // slightly rounded squares for nicer look
+        const r = Math.max(2, pixelSize * 0.18);
+        roundedRect(ctx, x + 1, y + 1, pixelSize - 2, pixelSize - 2, r);
+        ctx.fill();
+
+        if (head) {
+          // a tiny eye
+          ctx.fillStyle = '#052214';
+          const eyeSize = Math.max(2, pixelSize * 0.08);
+          ctx.fillRect(x + pixelSize * 0.6, y + pixelSize * 0.25, eyeSize, eyeSize);
+        }
+      }
+
+      // rounded rectangle helper
+      function roundedRect(ctx, x, y, w, h, r) {
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      }
+
+      function loop(timestamp) {
+        if (!lastTime) lastTime = timestamp;
+        const delta = timestamp - lastTime;
+        lastTime = timestamp;
+
+        if (!running || paused) {
+          draw(); // still draw so pause state is visible
+          requestAnimationFrame(loop);
+          return;
+        }
+
+        accumulator += delta;
+        while (accumulator >= tickInterval) {
+          update();
+          accumulator -= tickInterval;
+          if (!running) break; // stop early if game over
+        }
+
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      // Input handling
+      window.addEventListener('keydown', (e) => {
+        if (!running && (e.key === 'Enter' || e.code === 'Enter')) {
+          reset();
+          return;
+        }
+
+        if (e.key === ' ' || e.code === 'Space') {
+          togglePause();
+          e.preventDefault();
+          return;
+        }
+
+        // normalize keys
+        switch (e.key) {
+          case 'ArrowUp':
+          case 'w':
+          case 'W':
+            nextDir = { x: 0, y: -1 };
+            break;
+          case 'ArrowDown':
+          case 's':
+          case 'S':
+            nextDir = { x: 0, y: 1 };
+            break;
+          case 'ArrowLeft':
+          case 'a':
+          case 'A':
+            nextDir = { x: -1, y: 0 };
+            break;
+          case 'ArrowRight':
+          case 'd':
+          case 'D':
+            nextDir = { x: 1, y: 0 };
+            break;
+        }
+      });
+
+      btnPause.addEventListener('click', togglePause);
+      btnRestart.addEventListener('click', () => reset());
+      overlayRestart.addEventListener('click', () => reset());
+
+      function togglePause() {
+        if (!running) return;
+        paused = !paused;
+        btnPause.textContent = paused ? 'Resume' : 'Pause';
+        if (paused) {
+          overlayTitle.textContent = 'Paused';
+          overlayMessage.textContent = 'Press Space or Resume to continue';
+          showOverlay(true);
+        } else {
+          hideOverlay();
+        }
+      }
+
+      function showOverlay(allowResume = false) {
+        overlay.classList.remove('hidden');
+        overlayRestart.style.display = allowResume ? 'none' : 'inline-block';
+      }
+
+      function hideOverlay() {
+        overlay.classList.add('hidden');
+      }
+
+      // Touch controls (simple)
+      touchButtons.forEach(btn => {
+        btn.addEventListener('touchstart', (ev) => {
+          ev.preventDefault();
+          handleTouchDir(btn.dataset.dir);
+        }, {passive:false});
+        btn.addEventListener('mousedown', (ev) => {
+          ev.preventDefault();
+          handleTouchDir(btn.dataset.dir);
+        });
+      });
+
+      function handleTouchDir(dirName) {
+        switch (dirName) {
+          case 'up': nextDir = { x: 0, y: -1 }; break;
+          case 'down': nextDir = { x: 0, y: 1 }; break;
+          case 'left': nextDir = { x: -1, y: 0 }; break;
+          case 'right': nextDir = { x: 1, y: 0 }; break;
+        }
+      }
+
+      // resize canvas to be crisp on high-DPI screens and recompute pixelSize
+      function resizeCanvas() {
+        const ratio = window.devicePixelRatio || 1;
+        // Use the CSS width/height (client) to compute the pixel size in CSS pixels,
+        // then set the internal canvas resolution to css * ratio.
+        const cssWidth = canvas.clientWidth || parseInt(canvas.getAttribute('width'), 10) || 480;
+        const cssHeight = canvas.clientHeight || parseInt(canvas.getAttribute('height'), 10) || 480;
+
+        canvas.width = Math.floor(cssWidth * ratio);
+        canvas.height = Math.floor(cssHeight * ratio);
+        canvas.style.width = cssWidth + 'px';
+        canvas.style.height = cssHeight + 'px';
+
+        // set transform so drawing coordinates are in CSS pixels
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+        // compute cell size in CSS pixels
+        pixelSize = Math.floor(cssWidth / COLS) || 20;
+      }
+
+      window.addEventListener('resize', () => {
+        resizeCanvas();
+      });
+
+      // Start
+      resizeCanvas();
+      reset();
+      requestAnimationFrame(loop);
+
+      // Expose simple debug on window (optional)
+      window.__snake = {
+        reset,
+        getState: () => ({ snake, apple, score, paused, running, speed })
+      };
+    })();
+  </script>
+</body>
+</html>

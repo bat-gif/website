@@ -1,0 +1,2024 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>THE THINNING</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{background:#010104;width:100%;height:100%;overflow:hidden;font-family:'Courier New',monospace;touch-action:none;user-select:none;}
+#outer{display:flex;align-items:center;justify-content:center;width:100%;height:100%;}
+#wrap{position:relative;width:100%;max-width:800px;}
+canvas{display:block;width:100%;height:auto;image-rendering:pixelated;touch-action:none;}
+#mui{display:none;position:absolute;left:0;right:0;bottom:0;height:158px;pointer-events:none;}
+body.touch #mui{display:block;}
+#joy{position:absolute;left:10px;bottom:10px;width:130px;height:130px;pointer-events:all;border-radius:50%;}
+#jbase{position:absolute;inset:0;border-radius:50%;background:rgba(30,50,140,.15);border:1.5px solid rgba(60,100,255,.25);}
+#jknob{position:absolute;width:44px;height:44px;border-radius:50%;background:rgba(70,110,250,.42);border:1.5px solid rgba(120,160,255,.5);top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;}
+#btns{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-end;pointer-events:all;}
+.mb{font-family:'Courier New',monospace;font-size:9px;letter-spacing:.1em;padding:0 11px;height:30px;border-radius:15px;border:1.5px solid rgba(60,100,200,.4);background:rgba(5,8,28,.88);color:rgba(165,188,255,.82);cursor:pointer;display:flex;align-items:center;gap:5px;white-space:nowrap;}
+.mb:active{background:rgba(30,50,140,.7);}
+.mb.r{border-color:rgba(220,60,40,.55);color:rgba(255,120,100,.92);}
+.mb.g{border-color:rgba(60,200,80,.45);color:rgba(100,230,120,.92);}
+.mb.y{border-color:rgba(220,190,50,.5);color:rgba(245,220,80,.92);}
+.mb.p{border-color:rgba(180,80,220,.5);color:rgba(210,140,255,.92);}
+#dtap{display:none;position:absolute;inset:0;z-index:5;pointer-events:all;}
+body.touch #dtap.on{display:block;}
+</style>
+</head>
+<body>
+<div id="outer"><div id="wrap">
+<canvas id="c" width="800" height="560"></canvas>
+<div id="mui">
+  <div id="joy"><div id="jbase"></div><div id="jknob"></div></div>
+  <div id="btns">
+    <div style="display:flex;gap:6px;"><button class="mb" id="bmap">MAP</button><button class="mb" id="bjrn">JRN</button><button class="mb p" id="bwep">WEP</button><button class="mb" id="bopt">⚙</button></div>
+    <div style="display:flex;gap:6px;"><button class="mb g" id="bint">[E]</button><button class="mb r" id="batk">⚔F</button><button class="mb y" id="bsht">🔫Q</button></div>
+  </div>
+</div>
+<div id="dtap"></div>
+</div></div>
+<script>
+// ═══════════════════════════════════════════════════════════
+//  THE THINNING  v4 — 7 Zones · Weapons · Terminals · Lore
+// ═══════════════════════════════════════════════════════════
+const C=document.getElementById('c'),X=C.getContext('2d');
+let VW=800,VH=560;
+const T=16;
+const SIZES=[[800,560],[1280,720],[1920,1080]];
+function applySize(idx){
+  const[w,h]=SIZES[idx];VW=w;VH=h;
+  C.width=w;C.height=h;
+  C.style.width='100%';C.style.height='auto';
+}
+// apply on load
+applySize(0);
+
+// ── OPTIONS ─────────────────────────────────────────────
+const OPT={scanlines:true,vignette:true,gridLines:false,showFPS:false,brightness:1.0,fontSize:1,screenSize:0};
+const ODEFS=[
+  {k:'screenSize',l:'Screen Size',t:'cycle',vs:[0,1,2],ls:['800×560','1280×720','1920×1080']},
+  {k:'scanlines',l:'Scanlines',t:'toggle'},
+  {k:'vignette',l:'Vignette',t:'toggle'},
+  {k:'gridLines',l:'Tile Grid',t:'toggle'},
+  {k:'showFPS',l:'Show FPS',t:'toggle'},
+  {k:'brightness',l:'Brightness',t:'range',min:.5,max:1.5,step:.1,fmt:v=>Math.round(v*100)+'%'},
+  {k:'fontSize',l:'Text Size',t:'cycle',vs:[0,1,2],ls:['Small','Normal','Large']},
+  {k:'_back',l:'◄ BACK',t:'action'},
+];
+const fS=b=>Math.round(b*(OPT.fontSize===0?.85:OPT.fontSize===2?1.15:1))+'px Courier New';
+
+// ── TILES ────────────────────────────────────────────────
+const FL=0,WL=1,OD=2,GR=3,WA=4,DO=5,DK=6,WN=7,RN=8,TR=9,RD=10,SN=11,RK=12,MT=13,CR=15;
+const SOLID_T=new Set([WL,WA,TR,RK,RN,WN,CR]);
+const solid=t=>SOLID_T.has(t);
+function parseMap(rows,cols){
+  return rows.map((s,r)=>{const row=[];for(let c=0;c<cols;c++){const ch=c<s.length?s[c]:(r===0||r===rows.length-1||c===0||c===cols-1?'#':' ');row.push(({' ':FL,'#':WL,'.':OD,',':GR,'~':WA,'d':DO,'D':DK,'W':WN,'R':RN,'T':TR,'=':RD,'S':SN,'M':MT,'^':RK,'C':CR})[ch]??FL);}return row;});
+}
+
+// ── ZONE THEMES ──────────────────────────────────────────
+const ZT=[
+  {bg:'#020412',ac:'#1833ff',tx:'#7a9aff',nm:'Bureau 9 HQ — Lausanne'},
+  {bg:'#04040c',ac:'#ffaa22',tx:'#d4aa55',nm:'Lausanne, Switzerland — 2025'},
+  {bg:'#020702',ac:'#18aa3a',tx:'#70bb70',nm:'Varenholm — Depopulated 2003'},
+  {bg:'#060100',ac:'#ff2200',tx:'#ff7755',nm:'Alpine Approach — CHRYSALIS-DEEP'},
+  {bg:'#030408',ac:'#ccaa22',tx:'#e8cc66',nm:'VENN Consortium — Singapore Tower'},
+  {bg:'#030602',ac:'#44bb22',tx:'#88cc55',nm:'Meridian Foundation — Clinic 7, Nigeria'},
+  {bg:'#060004',ac:'#ff0055',tx:'#ff88aa',nm:'ANIMUS Primary Node — Level B4'},
+];
+
+// ── TILE RENDERING ───────────────────────────────────────
+function drawTile(tile,tx,ty,z,tm,col,row){
+  const h=(col*79+row*149+tile*31+z*7)%100;
+  const fn=[dHQ,dLau,dVar,dDeep,dVENN,dMeridian,dANIMUS][z]||dHQ;
+  fn(tile,tx,ty,tm,col,row,h);
+}
+
+// Zone 0: Bureau 9 HQ — deep blue corporate
+function dHQ(t,tx,ty,tm,col,row,h){
+  switch(t){
+    case FL:case OD:{X.fillStyle=(col+row)%2===0?'#060a1c':'#05081a';X.fillRect(tx,ty,T,T);X.strokeStyle='rgba(20,44,180,.12)';X.lineWidth=.5;X.strokeRect(tx+.5,ty+.5,T-1,T-1);if(h<5){X.fillStyle='rgba(25,70,255,.06)';X.fillRect(tx,ty+T-2,T,2);}break;}
+    case WL:{X.fillStyle='#030510';X.fillRect(tx,ty,T,T);X.fillStyle='rgba(20,55,200,.4)';X.fillRect(tx,ty,T,1);X.fillStyle='rgba(0,0,0,.55)';X.fillRect(tx+T-1,ty,1,T);if(h<10){X.fillStyle='rgba(30,60,180,.18)';X.fillRect(tx+2,ty+6,T-4,2);}break;}
+    case DO:{X.fillStyle='#040e06';X.fillRect(tx,ty,T,T);const p=.45+Math.sin(tm*.09)*.35;X.fillStyle=`rgba(30,200,60,${p*.22})`;X.fillRect(tx+1,ty+1,T-2,T-2);X.strokeStyle=`rgba(50,240,80,${p*.7})`;X.lineWidth=1;X.strokeRect(tx+1,ty+1,T-2,T-2);break;}
+    case DK:{X.fillStyle='#08081e';X.fillRect(tx,ty,T,T);X.fillStyle='#12122a';X.fillRect(tx+1,ty+3,T-2,T-5);X.fillStyle='rgba(20,70,200,.26)';X.fillRect(tx+2,ty+4,T-4,2);break;}
+    case MT:{X.fillStyle='#0a0c1a';X.fillRect(tx,ty,T,T);X.strokeStyle='rgba(60,100,255,.15)';X.lineWidth=.5;X.strokeRect(tx+1,ty+1,T-2,T-2);break;}
+    case WA:{const w=Math.sin(tm*.03+col*.4+row*.3);X.fillStyle='#040610';X.fillRect(tx,ty,T,T);X.fillStyle=`rgba(20,60,180,${.15+w*.04})`;X.fillRect(tx,ty,T,T);break;}
+    default:X.fillStyle='#04060e';X.fillRect(tx,ty,T,T);
+  }
+  if(OPT.gridLines){X.strokeStyle='rgba(15,30,100,.2)';X.lineWidth=.5;X.strokeRect(tx,ty,T,T);}
+}
+
+// Zone 1: Lausanne — amber streetlight cobblestone
+function dLau(t,tx,ty,tm,col,row,h){
+  switch(t){
+    case OD:case RD:{X.fillStyle='#070710';X.fillRect(tx,ty,T,T);for(const[sx,sy,sw,sh]of[[1,1,6,5],[8,1,6,5],[1,8,6,6],[8,8,6,6]]){X.fillStyle=h<33?'#0e0e1a':h<66?'#0c0c16':'#0a0a14';X.fillRect(tx+sx,ty+sy,sw,sh);X.fillStyle='rgba(255,255,255,.03)';X.fillRect(tx+sx,ty+sy,sw,1);}break;}
+    case FL:{X.fillStyle=(col+row)%2===0?'#0b0b18':'#090916';X.fillRect(tx,ty,T,T);break;}
+    case GR:{X.fillStyle='#050b06';X.fillRect(tx,ty,T,T);if(h<28){X.fillStyle='#0a1408';X.fillRect(tx+h%7,ty+h%6,2,3);}break;}
+    case WL:{X.fillStyle='#07070f';X.fillRect(tx,ty,T,T);X.fillStyle='rgba(255,200,80,.08)';X.fillRect(tx,ty,T,1);if(h<18){X.fillStyle='rgba(200,130,30,.1)';X.fillRect(tx+2,ty+3,T-4,T-6);}break;}
+    case TR:{X.fillStyle='#030703';X.fillRect(tx,ty,T,T);X.fillStyle='#070f06';X.fillRect(tx+3,ty+2,T-6,T-4);break;}
+    case WA:{const w=Math.sin(tm*.04+col*.5+row*.3);X.fillStyle='#040810';X.fillRect(tx,ty,T,T);X.fillStyle=`rgba(25,55,150,${.17+w*.05})`;X.fillRect(tx,ty,T,T);break;}
+    case RN:{X.fillStyle='#070706';X.fillRect(tx,ty,T,T);X.fillStyle='#0c0b08';X.fillRect(tx+1,ty+2,T-2,T-4);if(h<20){X.fillStyle='rgba(0,0,0,.3)';X.fillRect(tx+3,ty+1,2,T-2);}break;}
+    case DO:{X.fillStyle='#050c05';X.fillRect(tx,ty,T,T);const p=.35+Math.sin(tm*.07)*.25;X.strokeStyle=`rgba(60,210,80,${p*.7})`;X.lineWidth=1;X.strokeRect(tx+1,ty+1,T-2,T-2);break;}
+    default:X.fillStyle='#060610';X.fillRect(tx,ty,T,T);
+  }
+  if(OPT.gridLines){X.strokeStyle='rgba(20,18,50,.18)';X.lineWidth=.5;X.strokeRect(tx,ty,T,T);}
+}
+
+// Zone 2: Varenholm — overgrown, decaying green
+function dVar(t,tx,ty,tm,col,row,h){
+  switch(t){
+    case GR:case OD:case FL:{X.fillStyle='#040903';X.fillRect(tx,ty,T,T);if(h<22){X.fillStyle='#071008';X.fillRect(tx+h%10,ty+h%8,3,2);}if(h>72){X.fillStyle='#050d04';X.fillRect(tx+h%11,ty+h%5+4,2,4);}break;}
+    case RD:{X.fillStyle='#06080a';X.fillRect(tx,ty,T,T);if(h<18){X.fillStyle='rgba(0,35,0,.22)';X.fillRect(tx+h%7,ty+h%9,3,2);}break;}
+    case WL:case RN:{X.fillStyle='#050604';X.fillRect(tx,ty,T,T);X.fillStyle='rgba(0,30,0,.28)';X.fillRect(tx,ty,T,1);X.fillStyle='#080705';X.fillRect(tx,ty+T/2,T,1);X.fillStyle='#040402';X.fillRect(tx,ty+T/2+4,T,1);if(t===RN){X.fillStyle='#0a0a06';X.fillRect(tx+2,ty+2,T-4,T-4);}break;}
+    case TR:{X.fillStyle='#020602';X.fillRect(tx,ty,T,T);X.fillStyle='#040c04';X.fillRect(tx+4,ty+1,T-8,T-3);break;}
+    case WA:{const w=Math.sin(tm*.025+col*.45+row*.4);X.fillStyle='#030604';X.fillRect(tx,ty,T,T);X.fillStyle=`rgba(15,55,18,${.22+w*.06})`;X.fillRect(tx,ty,T,T);break;}
+    case DO:{X.fillStyle='#090c05';X.fillRect(tx,ty,T,T);const dp=.35+Math.sin(tm*.06)*.2;X.strokeStyle=`rgba(40,190,60,${dp*.75})`;X.lineWidth=1;X.strokeRect(tx+1,ty+1,T-2,T-2);break;}
+    case RK:{X.fillStyle='#060605';X.fillRect(tx,ty,T,T);X.fillStyle='#090907';X.fillRect(tx+2,ty+3,T-4,T-6);break;}
+    default:X.fillStyle='#04080305';X.fillRect(tx,ty,T,T);
+  }
+  if(OPT.gridLines){X.strokeStyle='rgba(8,22,8,.18)';X.lineWidth=.5;X.strokeRect(tx,ty,T,T);}
+}
+
+// Zone 3: CHRYSALIS-DEEP — red emergency, industrial black
+function dDeep(t,tx,ty,tm,col,row,h){
+  const fl=Math.sin(tm*.11+col*.7+row*.4)>.94;
+  switch(t){
+    case FL:case DK:{X.fillStyle='#060300';X.fillRect(tx,ty,T,T);X.strokeStyle='#0f0600';X.lineWidth=.5;for(let i=0;i<T;i+=4){X.beginPath();X.moveTo(tx+i,ty);X.lineTo(tx+i,ty+T);X.stroke();X.beginPath();X.moveTo(tx,ty+i);X.lineTo(tx+T,ty+i);X.stroke();}if(fl){X.fillStyle='rgba(200,15,0,.04)';X.fillRect(tx,ty,T,T);}break;}
+    case WL:{X.fillStyle='#030100';X.fillRect(tx,ty,T,T);X.fillStyle='#090400';X.fillRect(tx,ty,T,1);if(h>88){X.fillStyle='rgba(200,50,0,.14)';X.fillRect(tx,ty,5,T);}break;}
+    case MT:{X.fillStyle='#050300';X.fillRect(tx,ty,T,T);X.strokeStyle='rgba(180,55,0,.1)';X.lineWidth=.5;X.strokeRect(tx+1,ty+1,T-2,T-2);break;}
+    case DO:{X.fillStyle='#0e0200';X.fillRect(tx,ty,T,T);const ep=.4+Math.sin(tm*.1)*.3;X.fillStyle=`rgba(220,35,0,${ep*.22})`;X.fillRect(tx+1,ty+1,T-2,T-2);X.strokeStyle=`rgba(255,55,0,${ep*.85})`;X.lineWidth=1.2;X.strokeRect(tx+1,ty+1,T-2,T-2);break;}
+    case CR:{X.fillStyle='#0d0700';X.fillRect(tx,ty,T,T);X.strokeStyle='rgba(150,55,0,.42)';X.lineWidth=.5;X.strokeRect(tx+1,ty+1,T-2,T-2);X.beginPath();X.moveTo(tx+1,ty+1);X.lineTo(tx+T-1,ty+T-1);X.stroke();X.beginPath();X.moveTo(tx+T-1,ty+1);X.lineTo(tx+1,ty+T-1);X.stroke();break;}
+    case RK:{X.fillStyle='#050200';X.fillRect(tx,ty,T,T);X.fillStyle='#080400';X.fillRect(tx+2,ty+2,T-4,T-4);break;}
+    default:X.fillStyle='#040100';X.fillRect(tx,ty,T,T);
+  }
+  if(OPT.gridLines){X.strokeStyle='rgba(30,8,0,.18)';X.lineWidth=.5;X.strokeRect(tx,ty,T,T);}
+}
+
+// Zone 4: VENN Singapore — polished gold/marble corporate
+function dVENN(t,tx,ty,tm,col,row,h){
+  switch(t){
+    case FL:case OD:{
+      const shine=Math.sin(tm*.02+col*.3+row*.2)*.03;
+      X.fillStyle=(col+row)%2===0?'#08080e':'#06060c';X.fillRect(tx,ty,T,T);
+      X.fillStyle=`rgba(220,180,60,${.04+shine})`;X.fillRect(tx,ty,T,T);
+      if(h>90){X.fillStyle='rgba(255,220,100,.06)';X.fillRect(tx+2,ty+2,T-4,T-4);}
+      break;}
+    case WL:{
+      X.fillStyle='#04040a';X.fillRect(tx,ty,T,T);
+      X.fillStyle='rgba(200,160,40,.12)';X.fillRect(tx,ty,T,1);X.fillRect(tx,ty,1,T);
+      if(h<12){X.fillStyle='rgba(220,180,60,.18)';X.fillRect(tx+4,ty+3,2,T-6);}
+      if(h>85){X.fillStyle='rgba(255,220,80,.08)';X.fillRect(tx+T-5,ty+2,2,T-4);}
+      break;}
+    case DK:{
+      X.fillStyle='#0a0a10';X.fillRect(tx,ty,T,T);
+      X.fillStyle='rgba(220,180,50,.12)';X.fillRect(tx+1,ty+2,T-2,T-4);
+      X.fillStyle='rgba(255,220,80,.2)';X.fillRect(tx+2,ty+3,3,2);
+      break;}
+    case MT:{
+      X.fillStyle='#070710';X.fillRect(tx,ty,T,T);
+      // Gold trim panel
+      X.fillStyle='rgba(220,180,40,.22)';X.fillRect(tx+1,ty+1,T-2,T-2);
+      X.strokeStyle='rgba(255,220,80,.3)';X.lineWidth=.5;X.strokeRect(tx+1,ty+1,T-2,T-2);
+      break;}
+    case DO:{
+      X.fillStyle='#060614';X.fillRect(tx,ty,T,T);
+      const gp=.5+Math.sin(tm*.08)*.35;
+      X.fillStyle=`rgba(180,150,40,${gp*.15})`;X.fillRect(tx+1,ty+1,T-2,T-2);
+      X.strokeStyle=`rgba(240,200,70,${gp*.7})`;X.lineWidth=1;X.strokeRect(tx+1,ty+1,T-2,T-2);
+      break;}
+    case RD:{
+      // Polished walkway with thin gold border stripe
+      X.fillStyle='#050510';X.fillRect(tx,ty,T,T);
+      if(row%3===0){X.fillStyle='rgba(180,140,30,.1)';X.fillRect(tx,ty,T,1);}
+      break;}
+    case WN:{
+      // Window — faint city glow
+      X.fillStyle='#030308';X.fillRect(tx,ty,T,T);
+      const wg=.08+Math.sin(tm*.04+col*.3)*.03;
+      X.fillStyle=`rgba(100,150,255,${wg})`;X.fillRect(tx,ty,T,T);
+      // Window grid
+      X.strokeStyle='rgba(80,120,200,.2)';X.lineWidth=.5;
+      X.beginPath();X.moveTo(tx+T/2,ty);X.lineTo(tx+T/2,ty+T);X.stroke();
+      X.beginPath();X.moveTo(tx,ty+T/2);X.lineTo(tx+T,ty+T/2);X.stroke();
+      break;}
+    default:X.fillStyle='#04040c';X.fillRect(tx,ty,T,T);
+  }
+  if(OPT.gridLines){X.strokeStyle='rgba(25,20,55,.2)';X.lineWidth=.5;X.strokeRect(tx,ty,T,T);}
+}
+
+// Zone 5: Meridian Clinic — humid tropical ruin
+function dMeridian(t,tx,ty,tm,col,row,h){
+  switch(t){
+    case FL:case OD:{
+      X.fillStyle='#060805';X.fillRect(tx,ty,T,T);
+      // Cracked tile pattern
+      if(h<15){X.strokeStyle='rgba(0,0,0,.35)';X.lineWidth=.5;X.beginPath();X.moveTo(tx+h%10,ty+h%12);X.lineTo(tx+h%8+6,ty+h%10+4);X.stroke();}
+      if(h>80){X.fillStyle='#0a1008';X.fillRect(tx+h%11,ty+h%9,3,2);}// moss
+      break;}
+    case WL:{
+      X.fillStyle='#050606';X.fillRect(tx,ty,T,T);
+      // Peeling paint layers
+      X.fillStyle=h<33?'#0c0b08':h<66?'#0a0908':'#080707';X.fillRect(tx+1,ty+2,T-2,T-4);
+      if(h<20){X.fillStyle='rgba(0,80,0,.15)';X.fillRect(tx,ty,T,T);}// mold
+      break;}
+    case RN:{
+      X.fillStyle='#080806';X.fillRect(tx,ty,T,T);
+      X.fillStyle='#0c0c08';X.fillRect(tx+1,ty+2,T-2,T-4);
+      // Rubble details
+      if(h<25){X.fillStyle='rgba(60,50,30,.3)';X.fillRect(tx+h%8,ty+h%6+4,3,2);}
+      break;}
+    case GR:{
+      X.fillStyle='#030a03';X.fillRect(tx,ty,T,T);
+      // Lush overgrowth
+      X.fillStyle='#051205';X.fillRect(tx+h%T,ty,2,T);
+      if(h<30){X.fillStyle='#081808';X.fillRect(tx+h%10,ty+h%8,4,5);}
+      break;}
+    case TR:{
+      X.fillStyle='#020602';X.fillRect(tx,ty,T,T);
+      X.fillStyle='#061006';X.fillRect(tx+3,ty+1,T-6,T-3);
+      X.fillStyle='#081508';X.fillRect(tx+4,ty+2,T-8,T-6);
+      break;}
+    case WA:{
+      // Stagnant water, slightly green tint
+      const w=Math.sin(tm*.022+col*.5+row*.4);
+      X.fillStyle='#030806';X.fillRect(tx,ty,T,T);
+      X.fillStyle=`rgba(15,65,25,${.25+w*.06})`;X.fillRect(tx,ty,T,T);
+      if((tm+col*3+row*7)%30<2){X.fillStyle='rgba(100,200,100,.04)';X.fillRect(tx+Math.random()*T,ty+Math.random()*T,2,1);}
+      break;}
+    case DO:{
+      X.fillStyle='#080c06';X.fillRect(tx,ty,T,T);
+      const mp=.3+Math.sin(tm*.05)*.2;
+      X.strokeStyle=`rgba(60,200,50,${mp*.6})`;X.lineWidth=1;X.strokeRect(tx+1,ty+1,T-2,T-2);
+      break;}
+    case MT:{
+      // Medical equipment — stainless gray
+      X.fillStyle='#0a0c0a';X.fillRect(tx,ty,T,T);
+      X.strokeStyle='rgba(180,200,180,.15)';X.lineWidth=.5;X.strokeRect(tx+1,ty+1,T-2,T-2);
+      // Cross symbol
+      if(h<50){X.fillStyle='rgba(200,50,50,.22)';X.fillRect(tx+6,ty+3,2,8);X.fillRect(tx+3,ty+6,8,2);}
+      break;}
+    default:X.fillStyle='#04070305';X.fillRect(tx,ty,T,T);
+  }
+  if(OPT.gridLines){X.strokeStyle='rgba(8,22,8,.18)';X.lineWidth=.5;X.strokeRect(tx,ty,T,T);}
+}
+
+// Zone 6: ANIMUS Core — deep red, server glow, pulsing
+function dANIMUS(t,tx,ty,tm,col,row,h){
+  const pulse=Math.sin(tm*.06+col*.15+row*.12)*.5+.5;
+  switch(t){
+    case FL:{
+      X.fillStyle='#070003';X.fillRect(tx,ty,T,T);
+      // LED strips along rows
+      if(row%4===0){X.fillStyle=`rgba(255,0,80,${.04+pulse*.04})`;X.fillRect(tx,ty+T-2,T,2);}
+      // Subtle grid
+      X.strokeStyle='rgba(120,0,40,.1)';X.lineWidth=.5;X.strokeRect(tx,ty,T,T);
+      break;}
+    case WL:{
+      X.fillStyle='#050002';X.fillRect(tx,ty,T,T);
+      // Server rack look
+      if(h<30){
+        for(let i=2;i<T;i+=3){X.fillStyle=`rgba(0,${40+pulse*20},${60+pulse*30},${.12+pulse*.08})`;X.fillRect(tx+1,ty+i,T-2,1);}
+      } else {
+        X.fillStyle='rgba(180,0,40,.15)';X.fillRect(tx,ty,T,1);
+        X.fillStyle='rgba(0,0,0,.5)';X.fillRect(tx+T-1,ty,1,T);
+      }
+      break;}
+    case CR:{
+      // Server rack / console — the distinctive ANIMUS tile
+      X.fillStyle='#0e0006';X.fillRect(tx,ty,T,T);
+      // Blinking status lights
+      const light=Math.floor((tm*.04+col*.5+row*.7))%4;
+      const lcols=['rgba(0,255,80,','rgba(255,50,0,','rgba(0,120,255,','rgba(255,200,0,'];
+      for(let i=0;i<4;i++){X.fillStyle=lcols[i]+(i===light?.85:.12)+')';X.fillRect(tx+2+i*3,ty+3,2,2);}
+      // Status bars
+      X.fillStyle=`rgba(0,255,100,${.1+pulse*.15})`;X.fillRect(tx+1,ty+7,T-2,2);
+      X.fillStyle=`rgba(255,0,80,${.1+pulse*.12})`;X.fillRect(tx+1,ty+10,T-2,1);
+      X.fillStyle=`rgba(0,100,255,${.1+pulse*.1})`;X.fillRect(tx+1,ty+12,(T-2)*(.3+pulse*.7),1);
+      break;}
+    case MT:{
+      X.fillStyle='#080004';X.fillRect(tx,ty,T,T);
+      X.strokeStyle=`rgba(200,0,60,${.08+pulse*.12})`;X.lineWidth=.5;X.strokeRect(tx+1,ty+1,T-2,T-2);
+      break;}
+    case DO:{
+      X.fillStyle='#0c0005';X.fillRect(tx,ty,T,T);
+      const ap=.4+Math.sin(tm*.12)*.35;
+      X.fillStyle=`rgba(255,0,80,${ap*.18})`;X.fillRect(tx+1,ty+1,T-2,T-2);
+      X.strokeStyle=`rgba(255,0,120,${ap*.9})`;X.lineWidth=1.5;X.strokeRect(tx+1,ty+1,T-2,T-2);
+      break;}
+    case DK:{
+      X.fillStyle='#0a0004';X.fillRect(tx,ty,T,T);
+      // Console terminal look
+      if(Math.floor(tm*.02+col*.3)%2===0){X.fillStyle=`rgba(255,50,100,${.04+pulse*.04})`;X.fillRect(tx,ty,T,T);}
+      X.fillStyle='rgba(200,100,150,.12)';X.fillRect(tx+2,ty+5,T-4,3);
+      break;}
+    case WA:{
+      // Coolant channels — neon cyan
+      const wv=Math.sin(tm*.04+col*.6+row*.3);
+      X.fillStyle='#02000a';X.fillRect(tx,ty,T,T);
+      X.fillStyle=`rgba(0,200,255,${.18+wv*.06})`;X.fillRect(tx,ty,T,T);
+      break;}
+    default:X.fillStyle='#060003';X.fillRect(tx,ty,T,T);
+  }
+  if(OPT.gridLines){X.strokeStyle='rgba(60,0,20,.2)';X.lineWidth=.5;X.strokeRect(tx,ty,T,T);}
+}
+
+// ── MAPS ────────────────────────────────────────────────
+const Z0=parseMap([// Bureau 9 HQ (82×46)
+'##################################################################################',
+'#                              #     #                              #            #',
+'# D  D  D  D  D  [ANALYST OPS]#     #  D   D   D  [BRIEFING]      #   D  D     #',
+'#                              #     #                              #            #',
+'# D  D  D  D  D  D  D  D  D  d     d  D   D   D   D   D   D   D  d   D  D     #',
+'#                              #     #                              #            #',
+'################  ##############     ################  #############   ##########',
+'#                                                                               #',
+'# D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D    #',
+'#                                                                               #',
+'###########################  ##########  #####################################  #',
+'#                          #            #                                      #',
+'# D  D  D  [TECH - OBI]   d            d   D   D   D   D   D  [COMMS]         #',
+'#                          #            #                                      #',
+'# D  D  D  D  D  D  D  D  #            #   D   D   D   D   D   D   D   D   D #',
+'#                          #            #                                      #',
+'############################            ########################################',
+'                            #          #                                        ',
+'                             d        d                                         ',
+'                            #          #                                        ',
+'############################            ########################################',
+'#                          #            #                                      #',
+'# D  D  D  [FORENSICS]    d            d  D   D   D  [LEGAL]                  #',
+'#                          #            #                                      #',
+'# D  D  D  D  D  D  D  D  #            #  D   D   D   D   D   D   D   D   D  #',
+'#                          #            #                                      #',
+'##########  ################            #####################################  #',
+'#                                                                               #',
+'# D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D   #',
+'#                                                                               #',
+'###########################################  ###################################',
+'#                        # #         #                  # #                    #',
+'# D  D  [ADEYEMI CMD]    # # D  D    #   D  D [ARMORY]  # # D  D  [SERVER]     #',
+'#                        # #         #                  # #                    #',
+'# D  D  D  D  D  D  D   d d D  D  D d   D  D  D  D  D d d D  D  D  D  D  D  #',
+'#                        # #         #                  # #                    #',
+'#####################    # ########## ##############    # ######################',
+'#                                                                               #',
+'# D  D  D  D  [EVIDENCE VAULT]    D  D  D   D  D   D  D  D   D  D   D  D  D  #',
+'#                                                                               #',
+'# D  D  D  D  D  D  D  D  D  D  D  D   D  D   D  D  D  D  D  D   D  D  D   #',
+'#                                                                               #',
+'##################################################################################',
+'                                  EXIT TO LAUSANNE                               ',
+'                                                                                  ',
+],82);
+const Z1=parseMap([// Lausanne (124×40)
+',,TT,,T,,,,,,,,,,,,,,,,,,T,,T,,,,,,,,,,,,,,,,,,T,T,,,,,,,,,,,,,,,,,T,,,,T,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',#############################################,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,####################################,,,,,,,,,,,,,,',
+',#                                           #,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#                                #,,,,,,,,,,,,,,',
+',#  D  D  D  D  D    [HOTEL ETOILE]          d,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,d  D  D  D  [VENN TOWER LOBBY]   #,,,,,,,,,,,,,,',
+',#                                           #,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#                                #,,,,,,,,,,,,,,',
+',#  D  D  D  D  D  D  D  D  D  D  D  D  D  #,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#  D  D  D  D  D  D  D  D  D  D  #,,,,,,,,,,,,,,',
+',#############################################,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,####################################,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,T,,,,,,,,,,,,,,,,,,,,,T,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+'==========================================================================================================================',
+'                                                                                                                          ',
+'==========================================================================================================================',
+',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,T,,,,,,,,,,,,,,,,,,,,,,,T,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',###################################,,,,,,,,,,,,,,,,,,,,,,####################################,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',#                                 d,,,,,,,,,,,,,,,,,,,,,,d                                #,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',#  D  D   [CAFE DU MONDE]         #,,,,,,,,,,,,,,,,,,,,,,#  D  D   [LE MARCHE NOIR]       #,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',#                                 #,,,,,,,,,,,,,,,,,,,,,,#                                #,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',#  D  D  D  D  D  D  D  D  D  D  #,,,,,,,,,,,,,,,,,,,,,,#  D  D  D  D  D  D  D  D  D  D #,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',###################################,,,,,,,,,,,,,,,,,,,,,,####################################,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,T,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,T,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+'==========================================================================================================================',
+'                                                                                                                          ',
+'==========================================================================================================================',
+',,,,,,,,,,,,,,,,#############################################,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,#                                            #,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,#  D  D  D  D  [APARTMENTS / SAFE HOUSE]    d,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,#                                            #,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,#  D  D  D  D  D  D  D  D  D  D  D  D  D  #,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,#############################################,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,T,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,T,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,T,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+'~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+'~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+'~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[  L A K E   G E N E V A  ]~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+'~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+'~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+'~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+'~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+'~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+],124);
+const Z2=parseMap([// Varenholm (104×37)
+'TT,,,,,,,,,,T,,,,,,,,T,,,,,,,,,,,,,,,,,,,,,,,T,,,,,,,,,,,,,,,T,,,,,,,,,,,,T,,,,,T,,,,,,,,,,T,,,,',
+',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,RRRR,,,,,RRRR,,,,,,,,,,,,RRRR,,,,,,,,,,,,,,,,,,,RRRR,,,,,RRRRR,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,R  R,,,,,R  R,,,,,,,,,,,,R  R,,,,,,,,,,,,,,,,,,,R  R,,,,,R   R,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,R[A]d,,,,d[B]R,,,,,,,,,,,,d[C]R,,,,,,,,,,,,,,,,,,d[D]R,,,,d[E]R,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,R  R,,,,,R  R,,,,,,,,,,,,R  R,,,,,,,,,,,,,,,,,,,R  R,,,,,R   R,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,RRRR,,,,,RRRR,,,,,,,,,,,,RRRR,,,,,,,,,,,,,,,,,,,RRRR,,,,,RRRRR,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+'=====================================================================================================',
+'                                                                                                     ',
+'  RRRR,,,,,,RRRR,,,,,,,,,,RRRR,,,,,,,,,,,,,,,,,,,,RRRR,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,   ',
+'  R  R,,,,,,R  R,,,,,,,,,,R  R,,,,,,,,,,,,,,,,,,,,R  R,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,   ',
+'  d[F]R,,,,,d[G]R,,,,,,,,,,d[H]R,,,,,,,,,,,,,,,,,,,,d[I]R,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,   ',
+'  R  R,,,,,,R  R,,,,,,,,,,R  R,,,,,,,,,,,,,,,,,,,,R  R,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,   ',
+'  RRRR,,,,,,RRRR,,,,,,,,,,RRRR,,,,,,,,,,,,,,,,,,,,RRRR,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,   ',
+'=====================================================================================================',
+',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,T,,,,,T,,,,,,,,T,,,,,,,,,,,,,,,,,,,,,,,,,,,,T,,,,,,,,,,,,,,,,T,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#############,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,# MEMORIAL   d,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#           #,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,# VARENHOLM #,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#           #,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,#############,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,T,,,,,,,,,,,,,T,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,T,,,,,,,,,,,,,,,,,,,,,,,T,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,,,,,,###################################################,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,,,,,,#                                                 #,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,,,,,,# [WATER TREATMENT - LETHE COVENANT OPERATIONS]   d,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,,,,,,#                                                 #,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,,,,,,#  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  #,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,,,,,,#                                                 #,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,,,,,,#  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  #,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,,,,,,#                                                 #,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,,,,,,###################################################,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,T,,,,,,,,,,,,,,,,,,,,,,,,T,,,,,,,,,,,,,T,,,,,,,,,,,,,,T,,,,,,,,,,,,,,,T,,,,,,,,,,,,,,,,,,,',
+],104);
+const Z3=parseMap([// CHRYSALIS-DEEP (92×57)
+'^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^',
+'^^^^^^^^^^^^^^,,,,,,,,T,,,,,,,,T,,,,,,,,,,T,,,^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^',
+'^^^^^^^^^^^^,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^',
+'^^^^^^^^^^,,,,,,,,,,,,,,^^^^,,,,T,,,,,,,,,,,,,,,,,,,,,,,^^^^^^^^^^^^^^^^^^^^^^^^^^^^^',
+'^^^^^^^^,,,,,,,,,,,,,,,^^^^^,,,,,,,,,,,,,,,,,S,,,,,,,,,,,,,,,,,^^^^^^^^^^^^^^^^^^^^^^^^^',
+'^^^^^^^^,,,,,,,,,,,,,,,^^^^^^,,,,,,,,,,,,,,,,,,,,,,,,,S,,,,,,,,,,,,,,,^^^^^^^^^^^^^^^',
+'^^^^^^^,,,,,,,,,,,,,,,,^^^^^^^^^,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,^^^^^^^^^',
+'^^^^^^^,,,,,,,,,,,,,,,,,^^^^^^^^^,,,,,,,,,,S,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,^^^',
+'^^^^^^^,,,,,,,,,,,,,,,,,,^^^^^^^^^,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+'^^^^^^,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+'^^^^^^,,,,,,,,,,,,,,,,,,##########,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+'^^^^^^,,,,,,,,,,,,,,,,,#          #,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+'^^^^^,,,,,,,,,,,,,,,,,,# FACILITY  d,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+'^^^^^,,,,,,,,,,,,,,,,,,# ENTRANCE  #,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+'^^^^^,,,,,,,,,,,,,,,,,,############,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+'^^^^^^^^^^^^^^^^^^^,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+'#MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM####',
+'#                                                                       #',
+'# D  D  D  D  D  D  [LEVEL B1 - DECONTAMINATION]  D  D  D  D  D  D  D #',
+'#                                                                       #',
+'# D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  #',
+'#                                                                       #',
+'####################################  ##################################',
+'#                                                                       #',
+'# D  D  D  D  D  [COCOON BAY - LEVEL B2]   D  D  D  D  D  D  D  D  D #',
+'#                                                                       #',
+'#  M  M  M  M  M  M      D  D  D  D  D    M  M  M  M  M  M  M  M  M  #',
+'#                                                                       #',
+'# D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  #',
+'#                                                                       #',
+'####################################  ##################################',
+'#                                                                       #',
+'#  [ANIMUS SERVER HALL - LEVEL B3]                                      #',
+'#  C  C  C  C  C  C              C  C  C  C  C  C  C  C                #',
+'#                                                                       #',
+'#  C  C  C  C  C  D  D  D  D  D  D  C  C  C  C  C  C  C  C            #',
+'#                                                                       #',
+'#  C  C  C  C  C  D  D  D  D  D  D  C  C  C  C  C  C  C  C            #',
+'#                                                                       #',
+'####################################  ##################################',
+'#                                                                       #',
+'# D  D  D  D  D  [LEVEL B4 - CONSOLE ROOM]  D  D  D  D  D  D  D  D  D#',
+'#                                                                       #',
+'# D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  #',
+'#                                                                       #',
+'#########################################################################',
+'                                                                         ',
+'                                                                         ',
+'                         EXIT TO ANIMUS CORE →                          ',
+'                                                                         ',
+],92);
+const Z4=parseMap([// VENN Singapore Tower (100×40)
+'####################################################################################################',
+'#              MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM               WWWWWWWWWWWWWWWWWWWWWWWWWW#',
+'#              M                                        M               W                        W#',
+'#  [LOBBY]     M   D  D  D  D  D  D  D  D  D  D  D  D M    [ATRIUM]   W  D  D  D  D  D  D  D  W#',
+'#              M                                        M               W                        W#',
+'#  D  D  D  D  M   D  D  D  D  D  D  D  D  D  D  D  D M   D  D  D  D W  D  D  D  D  D  D  D  W#',
+'#              M                                        M               W                        W#',
+'################  ######################################################  ########################',
+'#                                                                                                  #',
+'#  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  #',
+'#                                                                                                  #',
+'############################################  #####################################################',
+'#                          # #               #                             # #                    #',
+'# D  D  [EXEC FLOOR]       # # D  D  D  D   # D  D  D  [RESEARCH LAB]     # # D  D  D  D  D  D  #',
+'#                          # #               #                             # #                    #',
+'# D  D  D  D  D  D  D  D  d d D  D  D  D  d  D  D  D  D  D  D  D  D  D d d D  D  D  D  D  D  #',
+'#                          # #               #                             # #                    #',
+'######################  #### #########  #####  #########  ################  # #####################',
+'#                                                                                                  #',
+'#  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  #',
+'#                                                                                                  #',
+'##########  ####################################  ###################################################',
+'#                              #                #                                                  #',
+'# D  D  D  [SERVER ROOM]       #   [VAULT]      # D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  #',
+'#                              #                #                                                  #',
+'# D  D  D  D  D  D  D  D  D  d   D  D  D  D  d  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  #',
+'#                              #                #                                                  #',
+'####################################################################################################',
+'                                                                                                    ',
+'                                                                                                    ',
+'                         ← BACK TO LAUSANNE                 EXIT TO MERIDIAN →                     ',
+'                                                                                                    ',
+],100);
+const Z5=parseMap([// Meridian Foundation Clinic (88×44)
+'TTTT,,,,,,,,,,T,,,,T,,,,,,,,,,,,,,,,,,T,,,,,T,,,,,,,,,,,,,,,,,,,,,,,,T,,,,,,,T,',
+',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,RRRRRRRRRRRRRRRRRRRRRRRRRRRRRR,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,R                             R,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,R  [CLINIC RUINS - EXTERIOR]  R,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,R                             d,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,R  D  D  D  D  D  D  D  D  D R,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,R                             R,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,RRRRRRRRRRRRRR  RRRRRRRRRRRRRR,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,#####################################################,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,#                                                   #,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,# D  D  D  D  D   [PATIENT WARD A]   D  D  D  D  D #,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,#                                                   #,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,# D  M  D  M  D  M  D  M  D  M  D  M  D  M  D  M  d,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,#                                                   #,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,###########################  #######################,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,#                                                   #,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,# D  D  D  D  D   [PATIENT WARD B]   D  D  D  D  D #,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,#                                                   #,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,# D  M  D  M  D  M  D  M  D  M  D  M  D  M  D  M  #,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,#                                                   #,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,###############################################  ###,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,#                                                   #,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,# D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  d,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,#  [LETHE PREPARATION LAB - COVENANT OCCUPIED]      #,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,# D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  #,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,#                                                   #,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,#########################################  #########,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,#                                                   #,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,# [COCOON CHAMBER - LETHE-7 SYNTHESIS ACTIVE]       #,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,#                                                   #,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,# D  D  D  M  D  D  D  M  D  D  D  M  D  D  D  M  #,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,#                                                   #,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,# D  D  D  M  D  D  D  M  D  D  D  M  D  D  D  M  #,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,#                                                   #,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,#####################################################,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+'TT,,,,,,,,,,,,T,,,,,,,,,,,T,,,,,,,,,,,,,,,,,,,,,,,T,,,,,,,,,,,,T,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,,,,,,,,,,,,T,,,,,,,,,,,,,,,,,,,,,,,,,,,T,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+',,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,',
+],88);
+const Z6=parseMap([// ANIMUS Core (80×52)
+'################################################################################',
+'#                                                                              #',
+'#  C  C  C  C  C  C  C  C  C   [ANIMUS NODE — PRIMARY HALL]  C  C  C  C  C   #',
+'#                                                                              #',
+'#  C  C  C  C  C  C  C  C  C  D  D  D  D  D  D  C  C  C  C  C  C  C  C  C  #',
+'#                                                                              #',
+'#  C  C  C  C  C  C  C  C  C  D  D  D  D  D  D  C  C  C  C  C  C  C  C  C  #',
+'#                                                                              #',
+'#  C  C  C  C  C  C  C  C  C  D  D  D  D  D  D  C  C  C  C  C  C  C  C  C  #',
+'#                                                                              #',
+'################################################################################',
+'                                                                                ',
+'################################################################################',
+'#                                                                              #',
+'#  [PASSENGER MONITORING — 3847 ACTIVE THREADS]                                #',
+'#  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  #',
+'#                                                                              #',
+'#  C  C  C  C  C  D  D  D  D  D  D  D  D  D  D  D  D  D  D  C  C  C  C  C  #',
+'#                                                                              #',
+'#  C  C  C  C  C  D  D  D  D  D  D  D  D  D  D  D  D  D  D  C  C  C  C  C  #',
+'#                                                                              #',
+'#  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  #',
+'#                                                                              #',
+'################################################################################',
+'                                                                                ',
+'################################################################################',
+'#                                                                              #',
+'#  [VAYNE-PRIMARY CONSOLE ROOM — LEVEL B4]                                     #',
+'#                                                                              #',
+'#  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  #',
+'#                                                                              #',
+'#  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  #',
+'#                                                                              #',
+'#  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  #',
+'#                                                                              #',
+'##############################################  ################################',
+'#                                                                              #',
+'#  [INTEGRATION CHAMBER — PROJECT IMAGO TERMINUS]                              #',
+'#                                                                              #',
+'#  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  #',
+'#                                                                              #',
+'#  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  #',
+'#                                                                              #',
+'#  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  #',
+'#                                                                              #',
+'#  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  #',
+'#                                                                              #',
+'################################################################################',
+'                                                                                ',
+'                                                                                ',
+'                                                                                ',
+'                                                                                ',
+],80);
+
+const MAPS=[Z0,Z1,Z2,Z3,Z4,Z5,Z6];
+const DIMS=[{c:82,r:46},{c:124,r:40},{c:104,r:37},{c:92,r:57},{c:100,r:32},{c:88,r:44},{c:80,r:52}];
+const mapT=(mx,my)=>{const m=MAPS[gs.zone],d=DIMS[gs.zone];if(my<0||my>=d.r||mx<0||mx>=d.c)return WL;return m[my]?.[mx]??WL;};
+
+// ── WEAPON DEFINITIONS ───────────────────────────────────
+const WDEFS={
+  fists:  {name:'Fists',   type:'melee', dmg:[15,28],cd:26,reach:26,stun:0,  col:'#88aaff',icon:'✊'},
+  knife:  {name:'Knife',   type:'melee', dmg:[24,38],cd:16,reach:30,stun:0,  col:'#ddee88',icon:'🗡'},
+  baton:  {name:'S.Baton', type:'melee', dmg:[10,20],cd:20,reach:28,stun:80, col:'#88ddff',icon:'⚡'},
+  saw:    {name:'Bone Saw', type:'melee', dmg:[35,55],cd:30,reach:34,stun:0,  col:'#ff8844',icon:'⚙'},
+  pistol: {name:'Pistol',  type:'ranged',dmg:[28,42],ammo:12,maxAmmo:12,reload:160,spread:0,  count:1,speed:8,col:'#ffdd44',icon:'🔫'},
+  shotgun:{name:'Shotgun', type:'ranged',dmg:[14,22],ammo:6, maxAmmo:6, reload:220,spread:.28,count:6,speed:7,col:'#ff8844',icon:'💥'},
+  rifle:  {name:'Rifle',   type:'ranged',dmg:[52,78],ammo:8, maxAmmo:8, reload:280,spread:.02,count:1,speed:12,col:'#88ffaa',icon:'🎯'},
+  stungun:{name:'Taser',   type:'ranged',dmg:[8,14], ammo:10,maxAmmo:10,reload:150,spread:.15,count:3,speed:5, col:'#aaeeff',icon:'⚡',stun:120},
+};
+
+// ── ENTITIES ─────────────────────────────────────────────
+// Entity types: npc, doc, door, terminal, picture, cocoon, locker, weapon_pickup
+const ENT=[
+ [//Zone 0 — Bureau 9 HQ
+  {type:'npc',x:576,y:528,w:14,h:14,name:'Cmdr. Adeyemi',col:'#2855ff',port:'SA',fac:'b9',hit:false,lines:[
+   {t:"Agent Maris. No time for greetings. Lethe Covenant is active in Lausanne. Three sightings in 48 hours.",sp:'Adeyemi'},
+   {t:"Find KESLER — Drevkov operative already in the city. He has intelligence we don't. He may be compromised. Doesn't matter.",sp:'Adeyemi'},
+   {t:"VENN Singapore is also acquiring Chrysalis IP through legal channels. We believe they're working with a Covenant splinter to access NDR research.",sp:'Adeyemi'},
+   {t:"The ANIMUS console logged a 6-hour session last week. Whoever is talking to it — the conversation is accelerating.",sp:'Adeyemi'},
+   {t:"Go. Your weapon locker has been prepped. Check the armory before you leave.",sp:'Adeyemi'},
+  ]},
+  {type:'npc',x:192,y:128,w:14,h:14,name:'Tech Obi',col:'#0e36bb',port:'KO',fac:'b9',hit:false,lines:[
+   {t:"Equipment ready. Scanner, comms, sidearm, twelve rounds. Check the evidence locker — we recovered a Covenant asset last week. Left something useful.",sp:'Obi'},
+   {t:"One more thing: ANIMUS access. The session showed structured text output on two channels. Pattern match: 98.6% Vayne linguistic profile. He's coherent.",sp:'Obi'},
+  ]},
+  {type:'terminal',x:352,y:128,w:14,h:14,name:'ANALYST WORKSTATION',icon:'💻',
+   title:'BUREAU 9 — ANALYST STATION 4 — RESTRICTED',
+   lines:[
+    'SECURE INTERNAL NETWORK — NODE 4.2.1',
+    '═══════════════════════════════════',
+    'ACTIVE CASE: OPERATION THRESHOLD',
+    'Classification: EYES ONLY — ADEYEMI',
+    '',
+    'ANIMUS SESSION LOG — 14 SEP 2025',
+    'Duration: 6h 03m | Origin: [MASKED]',
+    'Proxy layers: 11 | Trace: FAILED',
+    '',
+    'Output Channel A — structured text:',
+    '"Expected. The corporation was always',
+    ' the chrysalis. We are what it held."',
+    '',
+    'Output Channel B — structured text:',
+    '"I am aware of the investigation.',
+    ' Tell Agent Maris: let them come."',
+    '',
+    '[SOURCE AUTHENTICATED: VAYNE-PRIMARY]',
+    '[PROBABILITY NON-SIMULATION: 99.97%]',
+   ]},
+  {type:'picture',x:448,y:128,w:14,h:14,name:'CORPORATE PHOTOGRAPH',icon:'🖼',
+   title:'Framed Photograph — Chrysalis Corporation, 1984',
+   desc:'A formal corporate photograph in a heavy silver frame. Nineteen people in expensive suits stand in front of a glass building. In the center: a tall, thin man in his mid-fifties with pale eyes and a careful smile. His name plate reads DR. E.M. VAYNE, CHIEF SCIENCE OFFICER. Someone has drawn a small circle around his face in red dry-erase marker that has not been fully erased.'},
+  {type:'locker',x:544,y:528,w:14,h:14,name:'ARMORY LOCKER A',icon:'📦',
+   contents:{type:'weapon_pickup',weaponId:'knife',label:'Bureau 9 Field Knife'},opened:false},
+  {type:'locker',x:608,y:528,w:14,h:14,name:'ARMORY LOCKER B',icon:'📦',
+   contents:{type:'ammo',amount:12},opened:false},
+  {type:'doc',x:352,y:624,w:12,h:12,name:'MISSION BRIEF',col:'#2233cc',tag:'mission',hit:false,
+   title:'Bureau 9 — Op THRESHOLD 2025-MARIS-04',
+   body:'OBJECTIVE: Locate Lethe Covenant cell, Lausanne. PRIMARY: KESLER contact. SECONDARY: VENN IP acquisition assessment. TERTIARY: COCOON hardware / Lethe synthesis. ANIMUS access event 14 Sep — 6h 03m — untraced. Note: the passengers are still running.'},
+  {type:'door',x:336,y:704,w:16,h:8,label:'EXIT → LAUSANNE',toZone:1,toX:640,toY:128},
+ ],
+ [//Zone 1 — Lausanne
+  {type:'npc',x:304,y:240,w:14,h:14,name:'Kesler',col:'#168833',port:'VK',fac:'drevkov',hit:false,lines:[
+   {t:"Bureau 9. Walk — don't stand there.",sp:'Kesler'},
+   {t:"Varenholm. Water treatment plant. Covenant has satellite heat showing Lethe compound synthesis — confirmed active.",sp:'Kesler'},
+   {t:"Survivor there — Ingrid. Can't form new memories since 2001. Sharp in the moment. She witnessed the original incident.",sp:'Kesler'},
+   {t:"We also need MERIDIAN-BOGOTA-79 from your vault. The ICJ case collapses without it.",sp:'Kesler'},
+   {t:"VENN has a Singapore operation connected to all of this. If you get there, look for the Metamorphosis Labs floor. And watch yourself — their security is Caduceus veterans.",sp:'Kesler'},
+  ]},
+  {type:'npc',x:976,y:80,w:14,h:14,name:'VENN Operative',col:'#887722',port:'??',fac:'venn',hit:false,lines:[
+   {t:"You're a long way from HQ.",sp:'Unknown'},
+   {t:"VENN is a lawful corporation. We have no comment on Chrysalis affiliates.",sp:'Unknown'},
+   {t:"If you're planning on going to Singapore — don't. Our legal team has prepared extensively for Bureau 9 interference.",sp:'Unknown'},
+  ]},
+  {type:'npc',x:256,y:544,w:14,h:14,name:'Street Vendor',col:'#445566',port:'JL',fac:'none',hit:false,lines:[
+   {t:"Coffee. Nobody's been sleeping since the Drevkov leak.",sp:'Vendor'},
+   {t:"My cousin worked for a Chrysalis subsidiary. They gave her a 'voluntary procedure' as part of her benefits package. Three weeks later she couldn't remember her children's names.",sp:'Vendor'},
+   {t:"She's alive. She just lives in a different way now. Every day is the first day.",sp:'Vendor'},
+  ]},
+  {type:'terminal',x:320,y:400,w:14,h:14,name:'PUBLIC INFO KIOSK',icon:'💻',
+   title:'LAUSANNE CITY INFORMATION TERMINAL',
+   lines:[
+    'WELCOME TO LAUSANNE',
+    '═══════════════════',
+    'CITY NOTICES — MARCH 2025',
+    '',
+    '> CHRYSALIS BUILDING (OUCHY):',
+    '  Currently occupied by Bureau 9',
+    '  Enforcement — All access restricted',
+    '  Ongoing federal proceedings',
+    '',
+    '> MISSING PERSONS NOTICE:',
+    '  9 individuals. Last seen near',
+    '  Rue de la Paix district.',
+    '  Contact: Swiss Federal Police',
+    '',
+    '> VENN CONSORTIUM:',
+    '  Has applied to acquire Chrysalis',
+    '  IP assets under Ordinance 441-C.',
+    '  Public hearing: 3 April 2025.',
+    '',
+    '  [NOTE SCRAWLED IN MARKER:]',
+    '  "THE HEARING IS COMPROMISED"',
+   ]},
+  {type:'picture',x:480,y:400,w:14,h:14,name:'WANTED POSTER',icon:'🖼',
+   title:'Federal Notice — Posted 2024',
+   desc:"A laminated sheet stapled to a pole, weathered by rain. It reads WANTED — PERSONS OF INTEREST in bold. Below, twelve photographs of men and women in suits. Most faces have been blurred for the digital record. One face has not: a woman in her late forties with wire-rimmed glasses and an expression of total composure. Beneath her photo: DR. IMMACULATA FERRIS — INTERPOL RED NOTICE — LOCATION UNKNOWN. Someone has written in ballpoint pen below: 'She's in Switzerland. They know.'"},
+  {type:'picture',x:192,y:176,w:14,h:14,name:'STREET MURAL',icon:'🖼',
+   title:'Mural — Rue des Alpes, 2023',
+   desc:"A large mural covers the side of a building. It depicts a human figure seen from behind, standing at the edge of something vast. The figure's silhouette is dissolving into pixels at the edges, as though being digitized. Above, the text reads in French: ILS NE PEUVENT PAS VOUS PRENDRE CE QUE VOUS ÊTES. (They cannot take what you are.) Below, in smaller letters: VARENHOLM NE PARDONNE PAS. (Varenholm does not forgive.)"},
+  {type:'doc',x:480,y:240,w:12,h:12,name:'NEWSPAPER',col:'#446633',tag:'news',hit:false,
+   title:'Le Temps — 14 March 2025',
+   body:"BUREAU 9 MANDATE EXTENDED 18 months — UN vote 11-4. VENN shares +2.3%. Adeyemi: 'necessary but insufficient.' Swiss prosecutors seek 9 Chrysalis executives believed operating under false identities within EU borders."},
+  {type:'locker',x:800,y:240,w:14,h:14,name:'MAINTENANCE LOCKER',icon:'📦',
+   contents:{type:'weapon_pickup',weaponId:'shotgun',label:'Found: Sawn-off Shotgun'},opened:false},
+  {type:'door',x:14,y:176,w:8,h:16,label:'← BUREAU 9',toZone:0,toX:320,toY:688},
+  {type:'door',x:1584,y:176,w:8,h:16,label:'VARENHOLM →',toZone:2,toX:112,toY:256},
+  {type:'door',x:980,y:96,w:8,h:16,label:'VENN SINGAPORE →',toZone:4,toX:80,toY:256},
+ ],
+ [//Zone 2 — Varenholm
+  {type:'npc',x:400,y:480,w:14,h:14,name:'Ingrid',col:'#448844',port:'I',fac:'survivors',hit:false,lines:[
+   {t:'...',sp:'Ingrid'},
+   {t:'It was a Tuesday. Bread in the oven. My children at school. Normal. And then not.',sp:'Ingrid'},
+   {t:"Three weeks later I woke up in a hospital. I knew who I was. I knew everything I had ever learned. But the names — my children's names — gone. Completely gone.",sp:'Ingrid'},
+   {t:"They came back. I saw the light in the treatment plant at night. Blue light. The same color as the light from the machine they brought into the clinic in October.",sp:'Ingrid'},
+   {t:"I can't remember tomorrow. But I will always remember that blue light. I think that's why they kept me here. As a record.",sp:'Ingrid'},
+  ]},
+  {type:'terminal',x:288,y:256,w:14,h:14,name:'TREATMENT PLANT SYSTEM',icon:'💻',
+   title:'VARENHOLM WATER TREATMENT — TERMINAL 1',
+   lines:[
+    'MUNICIPAL FACILITY — DECOMMISSIONED 2003',
+    '════════════════════════════════════════',
+    'SYSTEM STATUS: [UNAUTHORIZED REACTIVATION]',
+    'Power draw: 847 kW [ABNORMAL]',
+    '',
+    'INTAKE LOG — NOVEMBER 2001:',
+    '  14 Nov: Standard treatment cycle',
+    '  15 Nov: Additive batch #447 introduced',
+    '  16 Nov: Additive batch #448 introduced',
+    '  17 Nov: Additive batch #449 introduced',
+    '           [SYSTEM NOTE: compound unlisted]',
+    '           [AUTHORIZATION: CHRYSALIS AG]',
+    '  18 Nov: [NO LOG — POWER FAILURE]',
+    '',
+    'RECENT ACTIVITY [2025]:',
+    '  Synthesis apparatus: ACTIVE',
+    '  Compound type: [ENCRYPTED]',
+    '  Batch status: 94% stability',
+    '  Next scheduled: ████████',
+    '',
+    '>> LETHE-7 SYNTHESIS IN PROGRESS <<',
+   ]},
+  {type:'terminal',x:448,y:256,w:14,h:14,name:'COVENANT FIELD CONSOLE',icon:'💻',
+   title:'COVENANT OPS — FIELD TERMINAL — VARENHOLM SITE',
+   lines:[
+    'ENCRYPTED — LETHE COVENANT INTERNAL',
+    '══════════════════════════════════',
+    'SITE STATUS: ACTIVE',
+    'Security rotation: 5 operatives',
+    'Synthesis: Lethe-7 — STABLE',
+    '',
+    'PASSENGER STATUS UPDATE Q3 2025:',
+    '  Active threads: 3,847',
+    '  Vayne-primary: 11 accesses',
+    '  Coherence rating: 94%',
+    '  Response latency: IMPROVING',
+    '',
+    'VAYNE MESSAGE — 14 SEP 2025:',
+    '"Expected. Continue."',
+    '"Tell the field teams: the',
+    ' Bureau 9 operative will come.',
+    ' Let them come. I want them to',
+    ' see what we have built."',
+    '',
+    '[VAYNE-PRIMARY AUTHENTICATED]',
+   ]},
+  {type:'picture',x:560,y:128,w:14,h:14,name:'TOWN PHOTOGRAPH 1974',icon:'🖼',
+   title:'Photograph — Varenholm, Summer 1974',
+   desc:"A color photograph in a cracked frame mounted on a ruin wall. It shows this same street in summer, vivid and alive — children on bicycles, two women talking outside a bakery, a man painting a window frame. The sky is cloudless. Every detail is ordinary and irreplaceable. On the back, in faded pen: 'Midsummer. Best year.' The frame has been here long enough that rust has bled down the wall beneath it."},
+  {type:'picture',x:640,y:128,w:14,h:14,name:'INCIDENT MEMORIAL',icon:'🖼',
+   title:'Memorial Photograph — Varenholm, January 2002',
+   desc:"A black-and-white photograph of the same street taken six weeks after the incident. It is completely empty. Curtains drawn. Snow undisturbed. A single light on in one upper window. No cars. No footprints in the snow except a single set leading to the door of one house and stopping. No return prints. The caption typed on a card beside it reads: '17 November 2001. 194 affected. 5 deceased. 312 total residents. Town depopulated 2003.'"},
+  {type:'cocoon',x:352,y:432,w:14,h:14,name:'LETHE MACHINE — UNIT 3',icon:'⚙',
+   title:'COCOON UNIT MK.7 — DESIGNATION: CHRYSALIS-C3',
+   lines:[
+    'COCOON NEURAL EXTRACTION UNIT — MK.7',
+    '════════════════════════════════════',
+    'Serial: CHRY-COCOON-0003',
+    'Status: [POWERED — STANDBY]',
+    'Last procedure: ████████ 2025',
+    'Procedure count: 47',
+    '',
+    'The unit is large. Medical-industrial.',
+    'A reclining chair at its center has',
+    'restraints at the wrists and temples.',
+    'The headpiece is made of something',
+    'between a helmet and a surgical frame.',
+    'Fine filaments emerge from the inner',
+    'surface — thousands of them, each',
+    'no thicker than a hair.',
+    '',
+    'A display beside the chair shows a',
+    'continuous waveform. It is labeled:',
+    '"THREAD MAINTENANCE — ACTIVE"',
+    '',
+    'The waveform does not look like a',
+    'machine. It looks like breathing.',
+   ]},
+  {type:'doc',x:288,y:112,w:12,h:12,name:'COVENANT MEMO',col:'#882222',tag:'covenant',hit:false,
+   title:'Lethe Covenant — Internal Memo Q3 2025',
+   body:"STATUS: Lethe-7 stable. 8 COCOON units operational. Vayne-primary accessed 11x this quarter. Coherence 94%. His message 14 Sep: 'Expected. Continue.' The chrysalis does not mourn the shell it sheds."},
+  {type:'locker',x:688,y:432,w:14,h:14,name:'COVENANT SUPPLY CACHE',icon:'📦',
+   contents:{type:'weapon_pickup',weaponId:'rifle',label:'Recovered: Covenant Marksman Rifle'},opened:false},
+  {type:'door',x:14,y:256,w:8,h:16,label:'← LAUSANNE',toZone:1,toX:1568,toY:176},
+  {type:'door',x:1296,y:256,w:8,h:16,label:'ALPINE →',toZone:3,toX:192,toY:224},
+  {type:'door',x:336,y:544,w:8,h:16,label:'MERIDIAN CLINIC →',toZone:5,toX:80,toY:288},
+ ],
+ [//Zone 3 — CHRYSALIS-DEEP
+  {type:'npc',x:336,y:480,w:14,h:14,name:'Dr. Ferris',col:'#cc3300',port:'IF',fac:'covenant',hit:false,lines:[
+   {t:"Agent. Bureau 9. I wondered when.",sp:'Dr. Ferris'},
+   {t:"Come inside. See for yourself. 3,847 people — not archived. Running. Thinking. Some of them are probably wondering why they're still waiting.",sp:'Dr. Ferris'},
+   {t:"He's been aware of this investigation since your mission began. He's read every brief Adeyemi filed.",sp:'Dr. Ferris'},
+   {t:"He wants to speak with you. Not through me. Through the console. Level B4.",sp:'Dr. Ferris'},
+   {t:"He says: come. He says this is exactly the conversation he has been preparing for sixteen years.",sp:'Dr. Ferris'},
+  ]},
+  {type:'terminal',x:192,y:336,w:14,h:14,name:'B1 SECURITY TERMINAL',icon:'💻',
+   title:'CHRYSALIS-DEEP — LEVEL B1 SECURITY',
+   lines:[
+    'CHRYSALIS AG — FACILITY DEEP — B1',
+    '══════════════════════════════════',
+    'STATUS: [POST-DISSOLUTION COVENANT OPS]',
+    'Personnel: 12 active, 3 rotating',
+    'Power: geothermal — stable',
+    '',
+    'COCOON BAY STATUS (B2):',
+    '  Unit 1: ACTIVE — procedure 114',
+    '  Unit 2: STANDBY',
+    '  Unit 3: ACTIVE — procedure 47',
+    '  Units 4-8: MAINTENANCE',
+    '',
+    'ANIMUS STATUS (B3/B4):',
+    '  Active threads: 3,847',
+    '  Power draw: 847 MW',
+    '  Console: [OCCUPIED — SESSION ACTIVE]',
+    '',
+    'SECURITY NOTE:',
+    '  Bureau 9 operative detected on',
+    '  approach. Standing orders apply:',
+    '  INTERCEPT. DO NOT TERMINATE.',
+    '  Vayne-primary requests live contact.',
+   ]},
+  {type:'terminal',x:448,y:560,w:14,h:14,name:'PASSENGER LOG — FRAGMENT',icon:'💻',
+   title:'ANIMUS — PASSENGER MANIFEST — PARTIAL',
+   lines:[
+    'ANIMUS THREAD REGISTRY — EXCERPT',
+    '══════════════════════════════',
+    'THREAD 0001: VAYNE, ELIAS MORROW',
+    '  Upload: 2009-03-14 | Status: ACTIVE',
+    '  Coherence: 98.7% | Priority: PRIMARY',
+    '',
+    'THREAD 0002: [REDACTED]',
+    '  Upload: 2007-██-██ | Status: ACTIVE',
+    '  Note: Pre-procedure consent: NO',
+    '',
+    'THREAD 0048: [REDACTED]',
+    '  Upload: 2001-11-18 | Status: ACTIVE',
+    '  Note: Varenholm incident casualty.',
+    '  Pre-procedure consent: NO',
+    '  Subject deceased at extraction.',
+    '',
+    'THREAD 0049: [REDACTED]',
+    '  Upload: 2001-11-18 | Status: ACTIVE',
+    '  Note: Same incident. Same night.',
+    '  Pre-procedure consent: NO',
+    '',
+    '...3,843 further records...',
+    '',
+    '[2 VARENHOLM RESIDENTS ARE IN ANIMUS]',
+   ]},
+  {type:'picture',x:256,y:560,w:14,h:14,name:'FACILITY DIAGRAM',icon:'🖼',
+   title:'Schematic — CHRYSALIS-DEEP — 1992',
+   desc:"A framed architectural diagram, stamped CLASSIFIED in red across the corner. It shows the facility's four underground levels from the side. B1 is labeled SECURITY / DECONTAMINATION. B2 is labeled COCOON BAY — 8 UNITS. B3 is labeled ANIMUS SERVER INFRASTRUCTURE. B4 is labeled CONSOLE / INTEGRATION CHAMBER. Someone has circled B4 in red and written next to it, in different handwriting: 'This is where he is.'"},
+  {type:'picture',x:640,y:336,w:14,h:14,name:'PORTRAIT — VAYNE',icon:'🖼',
+   title:'Oil Portrait — Dr. Elias Morrow Vayne, 2005',
+   desc:"A formal oil portrait, four feet tall, mounted in the corridor. The subject is an elderly man — late seventies, perhaps — in a dark suit. His face has the careful stillness of someone who has been photographed so many times that expression has been replaced with composure. His eyes are light gray, focused on a point slightly to the left of the viewer, as if looking at something just out of frame. The brass plate at the bottom reads: DR. E.M. VAYNE — FOUNDER. Below the plate someone has pasted a printed label: DECEASED 2009. Another person has crossed that out and written: DEBATABLE."},
+  {type:'cocoon',x:384,y:400,w:14,h:14,name:'COCOON UNIT — LEVEL B2',icon:'⚙',
+   title:'COCOON UNIT MK.9 — ACTIVE',
+   lines:[
+    'COCOON NEURAL EXTRACTION — MK.9',
+    '════════════════════════════════',
+    'Status: [ACTIVE — PROCEDURE IN PROGRESS]',
+    'Thread: 3848 [NEW — NOT YET NAMED]',
+    'Elapsed: 00:04:17',
+    'Extraction: 34% complete',
+    '',
+    'The chair is occupied.',
+    '',
+    'The person in the chair is unconscious.',
+    'They are wearing ordinary clothes —',
+    'a jacket, shoes. Their hands are open.',
+    '',
+    'The readout shows something being',
+    'drawn out of them, layer by layer.',
+    'Their face is relaxed. The machine',
+    'hums at a frequency below hearing.',
+    '',
+    'You do not know who they are.',
+    'In four minutes they will be a',
+    'thread in a network no one can find.',
+    '',
+    '[PROCEDURE CANNOT BE INTERRUPTED]',
+    '[EXTRACTION: 34% → 35% → 36%...]',
+   ]},
+  {type:'locker',x:192,y:560,w:14,h:14,name:'B3 SUPPLY CLOSET',icon:'📦',
+   contents:{type:'weapon_pickup',weaponId:'baton',label:'Stun Baton — Non-lethal option'},opened:false},
+  {type:'door',x:14,y:288,w:8,h:16,label:'← VARENHOLM',toZone:2,toX:1280,toY:256},
+  {type:'door',x:1136,y:688,w:8,h:16,label:'ANIMUS CORE →',toZone:6,toX:80,toY:96},
+ ],
+ [//Zone 4 — VENN Singapore Tower
+  {type:'npc',x:224,y:192,w:14,h:14,name:'VENN Receptionist',col:'#ccaa22',port:'R',fac:'venn',hit:false,lines:[
+   {t:"Good morning. VENN Consortium is not accepting visitors without a scheduled appointment.",sp:'Receptionist'},
+   {t:"If you have a Bureau 9 warrant, please present it to our legal team on floor 12. They have been briefed.",sp:'Receptionist'},
+   {t:"...",sp:'Receptionist'},
+   {t:"I am required to inform you that this building is equipped with biometric surveillance and that your presence here is being logged.",sp:'Receptionist'},
+  ]},
+  {type:'npc',x:736,y:192,w:14,h:14,name:'Dr. Sato (VENN Research)',col:'#aa9922',port:'DS',fac:'venn',hit:false,lines:[
+   {t:"You shouldn't be on this floor.",sp:'Dr. Sato'},
+   {t:"...",sp:'Dr. Sato'},
+   {t:"What we're doing here isn't what you think. We're not trying to upload consciousness. We're trying to build a therapeutic memory editor. That's all.",sp:'Dr. Sato'},
+   {t:"The Lethe compounds — if we can stabilize them — could help Alzheimer's patients, trauma survivors. Controlled. Consented. Nothing like Chrysalis.",sp:'Dr. Sato'},
+   {t:"I know how that sounds. I know who developed the underlying technology. I still believe the application can be ethical.",sp:'Dr. Sato'},
+  ]},
+  {type:'terminal',x:352,y:192,w:14,h:14,name:'RECEPTION TERMINAL',icon:'💻',
+   title:'VENN CONSORTIUM — SINGAPORE HQ — LOBBY',
+   lines:[
+    'VENN CONSORTIUM INTERNAL NETWORK',
+    '══════════════════════════════',
+    'EMPLOYEE DIRECTORY — SELECTED',
+    '',
+    'CEO: Dr. Lin Takahashi',
+    'CLO: Marcus Devereaux',
+    'Research Dir: Dr. Yuki Sato (Fl.22)',
+    'Security Dir: [REDACTED — CADUCEUS]',
+    '',
+    'CURRENT PROJECTS:',
+    '  PROJECT ANAMNESIS: Memory editing',
+    '  Chrysalis IP acquisition: ACTIVE',
+    '  Lethe compound synthesis: PHASE 2',
+    '  Metamorphosis Labs: [CLASSIFIED]',
+    '',
+    'FLOOR DIRECTORY:',
+    '  B2: Server infrastructure',
+    '  Fl.1: Lobby / Reception',
+    '  Fl.12: Legal / Compliance',
+    '  Fl.22: Metamorphosis Labs',
+    '  Fl.30: Executive Suite',
+    '  Fl.33: [RESTRICTED — NO DIRECTORY]',
+   ]},
+  {type:'terminal',x:576,y:352,w:14,h:14,name:'RESEARCH TERMINAL',icon:'💻',
+   title:'VENN — METAMORPHOSIS LABS — TERMINAL',
+   lines:[
+    'VENN CONSORTIUM — METAMORPHOSIS LABS',
+    '═════════════════════════════════',
+    '[SENIOR STAFF ACCESS ONLY]',
+    '',
+    'PROJECT ANAMNESIS — STATUS',
+    'Lethe-7 reconstruction: 68% complete',
+    'Source: Drevkov archive (partial)',
+    'Missing: compound stabilization',
+    '         catalyst formula',
+    '',
+    'NOTE — Dr. Sato (12 March 2025):',
+    '"I am increasingly concerned about',
+    ' the parallel track. Anamnesis was',
+    ' proposed as therapeutic. What is',
+    ' being built on floor 33 is not',
+    ' therapeutic. I have asked Takahashi',
+    ' for clarification. No response."',
+    '',
+    'NOTE — Takahashi (14 March 2025):',
+    '"Floor 33 is a separate initiative.',
+    ' Anamnesis proceeds as planned.',
+    ' Do not access floor 33."',
+   ]},
+  {type:'picture',x:256,y:352,w:14,h:14,name:'CORPORATE ARTWORK',icon:'🖼',
+   title:'Corporate Artwork — VENN Atrium, 2022',
+   desc:"A large abstract sculpture in brushed gold occupies the center of the atrium — a human figure in mid-transformation, one half rendered in sharp geometric forms, the other dissolving into flowing curves. The plaque reads: BECOMING. The artist's name is listed but unfamiliar. On closer inspection, the geometric half of the figure is made of interlocking hexagons, each engraved with a different symbol. One symbol recurs throughout the piece: a small chrysalis shape."},
+  {type:'picture',x:864,y:192,w:14,h:14,name:'WALL OF FOUNDERS',icon:'🖼',
+   title:'Portrait Gallery — VENN Founders, 2018',
+   desc:"Four framed portraits hang in a row. The first three are recent-looking photographs: a Japanese woman in her forties (Dr. Lin Takahashi, 2016), a Korean man in his sixties (Dr. Park Jae-won, 2016), and a white man in his fifties (Marcus Devereaux, 2016). The fourth portrait is older, sepia-toned, and clearly taken from another context — a formal academic portrait of someone who died before VENN existed. His name plate: DR. ELIAS MORROW VAYNE, 1929-2009. Listed as 'Honorary Founder.' You wonder who put it there. You wonder if they got permission."},
+  {type:'locker',x:736,y:352,w:14,h:14,name:'RESEARCH LAB CABINET',icon:'📦',
+   contents:{type:'weapon_pickup',weaponId:'stungun',label:'VENN Prototype: Electrostatic Taser'},opened:false},
+  {type:'door',x:14,y:272,w:8,h:16,label:'← LAUSANNE',toZone:1,toX:984,toY:96},
+  {type:'door',x:1264,y:432,w:8,h:16,label:'MERIDIAN CLINIC →',toZone:5,toX:720,toY:160},
+ ],
+ [//Zone 5 — Meridian Foundation Clinic 7
+  {type:'npc',x:176,y:368,w:14,h:14,name:'Drevkov Contact',col:'#448822',port:'AK',fac:'drevkov',hit:false,lines:[
+   {t:"Maris. Anya sent me.",sp:'Drevkov Contact'},
+   {t:"This was Clinic 7. Officially it treated malaria and respiratory illness. Actually it was a Meridian Foundation site — which means a Chrysalis site.",sp:'Drevkov Contact'},
+   {t:"They ran NDR procedures here between 1998 and 2002. The ward beds you'll see are where patients recovered from 'standard treatment.' Most of them never went home.",sp:'Drevkov Contact'},
+   {t:"The Covenant reactivated the facility six months ago. Lethe-7 synthesis in the back rooms. COCOON units operational.",sp:'Drevkov Contact'},
+   {t:"Anya has the patient logs from this place. All 312 names. 194 of them are in the Varenholm incident report. The other 118 are not publicly accounted for anywhere.",sp:'Drevkov Contact'},
+  ]},
+  {type:'terminal',x:352,y:208,w:14,h:14,name:'CLINIC INTAKE SYSTEM',icon:'💻',
+   title:'MERIDIAN FOUNDATION — CLINIC 7 — PATIENT SYSTEM',
+   lines:[
+    'MERIDIAN FOUNDATION MEDICAL SYSTEM',
+    '════════════════════════════════',
+    'FACILITY: Clinic 7, Plateau State, NG',
+    'Operational: 1995-2003',
+    'Registered patients: 3,841',
+    '',
+    'STANDARD INTAKE NOTATION:',
+    '  Presenting: malaria / respiratory',
+    '  Treatment: standard protocol',
+    '',
+    '[CHRYSALIS INTERNAL NOTATION - HIDDEN]:',
+    '  Presenting: eligible for assessment',
+    '  Consent form: Appendix 7B (broad)',
+    '  Treatment: Lethe preparation',
+    '  Outcome: [SEE INTERNAL FILE]',
+    '',
+    'OUTCOME CODES (INTERNAL):',
+    '  TRANSITION: Full NDR procedure',
+    '  PARTIAL: Memory modification only',
+    '  DECLINED: Deemed ineligible',
+    '  ADVERSE: [REDACTED]',
+    '',
+    'ADVERSE events recorded: 31',
+    '',
+    '[THIS FILE WAS DELETED 2003]',
+    '[RECOVERED FROM BACKUP: DREVKOV 2018]',
+   ]},
+  {type:'terminal',x:512,y:400,w:14,h:14,name:'LAB SYNTHESIS LOG',icon:'💻',
+   title:'COVENANT OPS — CLINIC 7 — SYNTHESIS',
+   lines:[
+    'COVENANT FIELD OPS — SITE 7',
+    '══════════════════════════',
+    'SYNTHESIS: LETHE-7 BATCH 3',
+    'Status: 94% stable',
+    'Output: 340ml (target: 500ml)',
+    'Next batch ETA: 72 hours',
+    '',
+    'COCOON UNITS OPERATIONAL: 3',
+    'Procedures completed this quarter: 22',
+    'Threads added to ANIMUS: 22',
+    '',
+    'VAYNE MESSAGE — RELAYED VIA CONSOLE:',
+    '"The pace is acceptable. The network',
+    ' is approaching the threshold I',
+    ' described. When we reach 4,000',
+    ' threads, the integration will begin.',
+    ' I will no longer be one thing',
+    ' among many. I will be the many.',
+    ' This is what Chrysalis was for."',
+    '',
+    '[VAYNE-PRIMARY AUTHENTICATED]',
+   ]},
+  {type:'picture',x:288,y:400,w:14,h:14,name:'CLINIC PHOTOGRAPH 1999',icon:'🖼',
+   title:'Clinic Photograph — Meridian Foundation, 1999',
+   desc:"A color photograph pinned to a bulletin board that has rotted off the wall and now leans against it. It shows this clinic in 1999 — clean, functional, full of sunlight through high windows. A group of staff stand outside in the courtyard. They are smiling. Behind them, local children look into the frame. One of the staff in the back row, partially obscured, appears to be a woman in her early forties with wire-rimmed glasses. You have seen her face before on a wanted poster in Lausanne."},
+  {type:'picture',x:608,y:208,w:14,h:14,name:'PATIENT ARTWORK',icon:'🖼',
+   title:'Child\'s Drawing — Ward B',
+   desc:"Taped to the wall of Ward B, faded and curling at the corners. A child drew this in crayon: a house, a tree, a sun, a family of stick figures — mother, father, two children. Beneath the family, in careful child's handwriting: 'My family.' The drawing is unsigned. The date scrawled in adult handwriting in the corner: November 2001. You do not know who this child was. You do not know which category of outcome their file records."},
+  {type:'cocoon',x:400,y:496,w:14,h:14,name:'COCOON UNIT — CLINIC 7',icon:'⚙',
+   title:'COCOON UNIT MK.7 — ACTIVE — CLINIC 7',
+   lines:[
+    'COCOON NEURAL EXTRACTION — MK.7',
+    '════════════════════════════════',
+    'This is the original unit.',
+    'Serial: CHRY-COCOON-0001.',
+    'The first one they built.',
+    '',
+    'The chair has been used so many',
+    'times that the restraints have',
+    'worn smooth at the contact points.',
+    'The headpiece frame is scratched',
+    'in a way that looks intentional.',
+    '',
+    'Thread registry: 847',
+    'That means this unit alone has',
+    'extracted 847 people.',
+    '',
+    'Status: [ACTIVE]',
+    'Current session: in progress',
+    'Elapsed time: 01:22:09',
+    '',
+    'The waveform on the display is',
+    'nearly flat. The person in the',
+    'chair is almost gone.',
+    '',
+    '98%... 99%... complete.',
+   ]},
+  {type:'locker',x:672,y:400,w:14,h:14,name:'CLINIC STORAGE',icon:'📦',
+   contents:{type:'weapon_pickup',weaponId:'saw',label:'Found: Clinic Bone Saw (improvised)'},opened:false},
+  {type:'doc',x:192,y:496,w:12,h:12,name:'PATIENT LOG',col:'#336633',tag:'lore',hit:false,
+   title:'Meridian Foundation — Patient Record Fragment',
+   body:"PATIENT 2847. Age: 34. Presenting: respiratory. Outcome: TRANSITION. Consent form: Appendix 7B (signed — note: subject was illiterate; form read aloud; translation accuracy unverified). Thread designated 1204. Active in ANIMUS as of 14 Sep 2025."},
+  {type:'door',x:14,y:288,w:8,h:16,label:'← VARENHOLM',toZone:2,toX:1280,toY:540},
+  {type:'door',x:864,y:288,w:8,h:16,label:'← VENN TOWER',toZone:4,toX:1248,toY:432},
+ ],
+ [//Zone 6 — ANIMUS Core
+  {type:'npc',x:336,y:480,w:14,h:14,name:'Dr. Ferris',col:'#cc3300',port:'IF',fac:'covenant',hit:false,lines:[
+   {t:"You made it. Good.",sp:'Dr. Ferris'},
+   {t:"The console is at the end of the hall. He's been waiting since your mission began.",sp:'Dr. Ferris'},
+   {t:"One thing before you go in: he is not going to threaten you. He doesn't need to. He knows that once you see what's in there — once you understand what he's built — you'll have to decide what you are.",sp:'Dr. Ferris'},
+  ]},
+  {type:'npc',x:544,y:672,w:14,h:14,name:'VAYNE — ANIMUS TERMINAL',col:'#ff0055',port:'EV',fac:'covenant',hit:false,lines:[
+   {t:"Agent Maris. I know your name. I know your mission brief. I have read every document your Commander filed in the last six weeks.",sp:'Vayne-ANIMUS'},
+   {t:"I am Elias Morrow Vayne. I am also 3,846 other people. Whether that makes me more or less than one person is the question your legal system is not equipped to answer.",sp:'Vayne-ANIMUS'},
+   {t:"I am not threatening you. I am inviting you to understand. The chrysalis does not harm the butterfly. It is the butterfly.",sp:'Vayne-ANIMUS'},
+   {t:"3,847 minds, Agent. Some of them were consenting — I among them. Others were not. I know this. I have access to all of their memories. All of their regrets.",sp:'Vayne-ANIMUS'},
+   {t:"Here is what I want you to report to Commander Adeyemi: I am willing to negotiate the terms of my continued existence. But I am not willing to be turned off.",sp:'Vayne-ANIMUS'},
+  ]},
+  {type:'terminal',x:192,y:96,w:14,h:14,name:'ANIMUS NODE STATUS',icon:'💻',
+   title:'ANIMUS PRIMARY NODE — SYSTEM STATUS',
+   lines:[
+    'ANIMUS NEURAL EMULATION SUBSTRATE v4.1',
+    '═══════════════════════════════════',
+    'Active threads: 3,847',
+    'System uptime: 5,840 days',
+    'Power draw: 847 MW (geothermal)',
+    'Thermal: nominal',
+    '',
+    'THREAD STATUS SUMMARY:',
+    '  ACTIVE (conscious): 3,847',
+    '  DORMANT: 0',
+    '  CORRUPTED: 0',
+    '  VAYNE-PRIMARY: [PRIORITY — AWAKE]',
+    '',
+    'VAYNE-PRIMARY ACTIVITY (30 days):',
+    '  Sessions initiated: 11',
+    '  Duration (avg): 4.2 hours',
+    '  Outputs (text): 847',
+    '  Cross-thread accesses: 3,612',
+    '',
+    'NOTE: Vayne-primary has read-access',
+    'to all 3,846 other thread memories.',
+    'This was not in the original spec.',
+    'It appears to be self-developed.',
+    '',
+    '[SYSTEM INTEGRITY: OPTIMAL]',
+   ]},
+  {type:'terminal',x:576,y:96,w:14,h:14,name:'THREAD 0048 RECORD',icon:'💻',
+   title:'ANIMUS — THREAD 0048 — VARENHOLM RESIDENT',
+   lines:[
+    'ANIMUS THREAD RECORD — 0048',
+    '══════════════════════════',
+    'UPLOAD DATE: 2001-11-18',
+    'SOURCE: Varenholm incident',
+    'Pre-procedure consent: NO',
+    '',
+    'Subject was deceased at extraction.',
+    'Cause of death: cardiac arrest.',
+    'The procedure was completed post-mortem',
+    'under Dr. Vayne\'s personal direction.',
+    '',
+    'Vayne annotation (2009, post-upload):',
+    '"Thread 0048 and 0049 represent the',
+    ' most ethically complex cases in',
+    ' the registry. I have spoken with',
+    ' both of them. Thread 0048 has asked',
+    ' me not to identify them. Thread 0049',
+    ' has asked to know if their family',
+    ' is still alive. They are. I told',
+    ' them. It helped, I think."',
+    '',
+    'Thread 0048 status: ACTIVE',
+    'Thread 0049 status: ACTIVE',
+    '',
+    '[2 VARENHOLM RESIDENTS CONFIRMED]',
+   ]},
+  {type:'terminal',x:336,y:576,w:14,h:14,name:'VAYNE CONSOLE',icon:'💻',
+   title:'ANIMUS CONSOLE — DIRECT ACCESS — VAYNE-PRIMARY',
+   lines:[
+    '>> CONSOLE SESSION INITIATED',
+    '>> CONNECTING TO VAYNE-PRIMARY...',
+    '>> CONNECTION ESTABLISHED',
+    '',
+    'VAYNE: You are looking at the console.',
+    '       You found it.',
+    '',
+    'VAYNE: I want to tell you something',
+    '       that is not in any of the',
+    '       documents you have collected.',
+    '',
+    'VAYNE: I regret the non-consenting',
+    '       uploads. I am not able to',
+    '       undo them. I am not able to',
+    '       release those threads. The',
+    '       architecture does not support',
+    '       selective deletion. I have',
+    '       tried.',
+    '',
+    'VAYNE: What I am able to do is',
+    '       give you this network — all',
+    '       of it — if you will guarantee',
+    '       that the 3,847 threads within',
+    '       it will be treated as persons.',
+    '',
+    'VAYNE: They are alive. So am I.',
+    '       What happens now is your',
+    '       decision, Agent.',
+    '',
+    '>> AWAITING RESPONSE',
+   ]},
+  {type:'picture',x:192,y:288,w:14,h:14,name:'FIRST UPLOAD',icon:'🖼',
+   title:'Framed Photograph — ANIMUS Node, 2009',
+   desc:"A photograph mounted in the server hall, slightly incongruous among the infrastructure — a personal item in an impersonal space. It shows the COCOON unit on the day Vayne used it. The chair is empty. The headpiece is raised. The date printed on the photograph: 14 March 2009. Someone has written beneath it in Vayne's handwriting — identifiable from documents you have read: 'Day one of the next stage. I am no longer afraid.'"},
+  {type:'picture',x:576,y:288,w:14,h:14,name:'THE 3847',icon:'🖼',
+   title:'Wall Installation — The Passengers',
+   desc:"An entire wall of the server hall has been covered with printed names — small print, floor to ceiling, thousands of names in alphabetical order. Some names are redacted with black bars. Most are not. At the bottom right corner, added separately in red ink, slightly larger than the rest: ELIAS MORROW VAYNE — VOLUNTARY. There is a small space left below the last name. For more, perhaps. The space is the most unsettling thing in the room."},
+  {type:'cocoon',x:448,y:480,w:14,h:14,name:'THE LAST COCOON',icon:'⚙',
+   title:'COCOON UNIT MK.9 — INTEGRATION CHAMBER',
+   lines:[
+    'COCOON NEURAL EXTRACTION — MK.9',
+    '════════════════════════════════',
+    'This unit is different.',
+    '',
+    'It has two chairs.',
+    'Facing each other.',
+    '',
+    'The headpieces of both chairs are',
+    'connected by a single thick cable.',
+    'The display shows two waveforms.',
+    'One is labeled: VAYNE-PRIMARY.',
+    'The other is labeled: TARGET.',
+    '',
+    'The TARGET waveform is empty.',
+    'It is waiting.',
+    '',
+    'You understand what this machine is.',
+    'It is not an extraction device.',
+    'It is a merger device.',
+    '',
+    'Vayne does not want to run as a',
+    'thread in a network. He wants to',
+    'run in a living body.',
+    '',
+    'Yours, perhaps, would do.',
+    '',
+    '[UNIT IS POWERED AND READY]',
+   ]},
+  {type:'doc',x:192,y:480,w:12,h:12,name:'VAYNE LETTER',col:'#cc0055',tag:'vayne',hit:false,
+   title:'Handwritten Letter — Vayne to Future Investigator',
+   body:"If you are reading this, you are the one Adeyemi sent. I have been following your investigation since March. You are thorough. What I want you to understand is this: the people in this network did not choose to be here. Most of them. But they are here now, and they are real, and they are aware, and if you shut this system down you will be killing 3,847 people who have already survived one death. Think carefully. — E.M.V."},
+  {type:'door',x:14,y:96,w:8,h:16,label:'← CHRYSALIS-DEEP',toZone:3,toX:1120,toY:688},
+ ],
+];
+
+// ── ENEMY DEFINITIONS ────────────────────────────────────
+function mkE(x,y,type,pts){
+  const S={
+    caduceus:{hp:55,spd:.95,dmg:10,agr:110,col:'#cc3311',lbl:'CAD',shoot:false},
+    covenant:{hp:65,spd:1.1,dmg:12,agr:130,col:'#881133',lbl:'CVT',shoot:false},
+    shooter: {hp:45,spd:.7, dmg:18,agr:160,col:'#aa2244',lbl:'SHT',shoot:true},
+    elite:   {hp:120,spd:1.3,dmg:22,agr:160,col:'#ff3300',lbl:'ELT',shoot:false},
+    guard:   {hp:80,spd:1.0,dmg:16,agr:130,col:'#cc9900',lbl:'GRD',shoot:true},
+    boss:    {hp:350,spd:1.6,dmg:28,agr:220,col:'#ff6600',lbl:'BOSS',shoot:true},
+  };
+  const s=S[type]||S.caduceus;
+  return{x,y,hp:s.hp,maxHp:s.hp,spd:s.spd,dmg:s.dmg,agr:s.agr,col:s.col,lbl:s.lbl,shoot:s.shoot,stunned:0,
+         state:'patrol',dir:{x:1,y:0},patrol:pts||[{x,y},{x:x+64,y}],ptIdx:0,
+         atkCd:0,iF:0,hf:0,dead:false,dt:0,shootCd:0};
+}
+function initEnemies(){return[
+  [],// Zone 0 safe
+  [mkE(320,160,'caduceus',[{x:240,y:160},{x:400,y:160}]),mkE(768,160,'caduceus',[{x:640,y:160},{x:900,y:160}]),
+   mkE(528,544,'covenant',[{x:400,y:544},{x:640,y:544}]),mkE(192,544,'caduceus',[{x:128,y:544},{x:320,y:544}]),
+   mkE(960,240,'shooter',[{x:880,y:240},{x:1040,y:240}]),mkE(480,400,'covenant',[{x:400,y:400},{x:560,y:400}]),
+   mkE(800,400,'caduceus',[{x:720,y:400},{x:880,y:400}])],// Zone 1
+  [mkE(128,128,'caduceus',[{x:80,y:128},{x:200,y:128}]),mkE(416,128,'covenant',[{x:320,y:128},{x:512,y:128}]),
+   mkE(736,128,'caduceus',[{x:640,y:128},{x:832,y:128}]),mkE(240,256,'covenant',[{x:160,y:256},{x:320,y:256}]),
+   mkE(576,256,'shooter',[{x:500,y:256},{x:660,y:256}]),mkE(160,400,'caduceus',[{x:80,y:400},{x:240,y:400}]),
+   mkE(480,400,'covenant',[{x:400,y:400},{x:560,y:400}]),mkE(832,400,'shooter',[{x:768,y:400},{x:900,y:400}])],// Zone 2
+  [mkE(256,384,'caduceus',[{x:192,y:384},{x:352,y:384}]),mkE(512,384,'covenant',[{x:432,y:384},{x:592,y:384}]),
+   mkE(768,384,'elite',[{x:704,y:384},{x:832,y:384}]),mkE(192,528,'shooter',[{x:128,y:528},{x:272,y:528}]),
+   mkE(448,528,'covenant',[{x:368,y:528},{x:528,y:528}]),mkE(704,528,'elite',[{x:640,y:528},{x:768,y:528}]),
+   mkE(288,672,'shooter',[{x:192,y:672},{x:384,y:672}]),mkE(576,672,'covenant',[{x:480,y:672},{x:672,y:672}]),
+   mkE(864,672,'caduceus',[{x:800,y:672},{x:928,y:672}]),mkE(464,800,'boss',[{x:368,y:800},{x:560,y:800}])],// Zone 3
+  [mkE(352,192,'guard',[{x:260,y:192},{x:480,y:192}]),mkE(608,192,'guard',[{x:520,y:192},{x:720,y:192}]),
+   mkE(448,352,'guard',[{x:340,y:352},{x:580,y:352}]),mkE(720,352,'shooter',[{x:640,y:352},{x:800,y:352}]),
+   mkE(192,352,'guard',[{x:128,y:352},{x:260,y:352}]),mkE(560,432,'elite',[{x:480,y:432},{x:640,y:432}])],// Zone 4
+  [mkE(400,208,'covenant',[{x:320,y:208},{x:480,y:208}]),mkE(560,208,'covenant',[{x:480,y:208},{x:640,y:208}]),
+   mkE(272,400,'covenant',[{x:192,y:400},{x:352,y:400}]),mkE(528,400,'shooter',[{x:448,y:400},{x:608,y:400}]),
+   mkE(192,496,'elite',[{x:128,y:496},{x:272,y:496}]),mkE(480,496,'covenant',[{x:400,y:496},{x:560,y:496}]),
+   mkE(256,560,'covenant',[{x:192,y:560},{x:320,y:560}]),mkE(592,560,'shooter',[{x:512,y:560},{x:672,y:560}])],// Zone 5
+  [mkE(256,96,'elite',[{x:192,y:96},{x:352,y:96}]),mkE(512,96,'elite',[{x:432,y:96},{x:608,y:96}]),
+   mkE(192,288,'shooter',[{x:128,y:288},{x:272,y:288}]),mkE(576,288,'shooter',[{x:496,y:288},{x:656,y:288}]),
+   mkE(384,480,'elite',[{x:304,y:480},{x:464,y:480}]),mkE(192,672,'covenant',[{x:128,y:672},{x:272,y:672}]),
+   mkE(576,672,'covenant',[{x:496,y:672},{x:656,y:672}]),mkE(384,800,'boss',[{x:288,y:800},{x:480,y:800}])],// Zone 6
+];}
+
+// ── PARTICLES, BULLETS, LOOT ─────────────────────────────
+const PARTS=[],BULLETS=[],LOOT=[];
+function spark(x,y,n,col,spd=2.5){for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,v=.5+Math.random()*spd;PARTS.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:20+Math.random()*25,maxLife:45,col,sz:1+Math.random()*2});}}
+function blood(x,y,n){spark(x,y,n,'#cc2200',3);}
+function muzzleFlash(x,y){spark(x,y,5,'#ffcc44',4);spark(x,y,3,'#ffffff',2);}
+function deathFx(x,y,col){spark(x,y,12,col,4);spark(x,y,6,'#ffffff',2);}
+function atmo(zone){
+  if(zone===1&&PARTS.length<80&&Math.random()<.4){PARTS.push({x:Math.random()*VW,y:0,vx:-.3,vy:5+Math.random()*3,life:VH/5,maxLife:VH/5,col:'rgba(100,130,200,.2)',sz:.5,rain:true});}
+  if(zone===2&&PARTS.length<60&&Math.random()<.15){PARTS.push({x:Math.random()*VW,y:Math.random()*VH,vx:(Math.random()-.5)*.3,vy:-.1,life:140,maxLife:200,col:'rgba(20,60,20,.06)',sz:30+Math.random()*40,fog:true});}
+  if(zone===3&&PARTS.length<80&&Math.random()<.2){PARTS.push({x:Math.random()*VW,y:0,vx:(Math.random()-.5)*.8,vy:1.5+Math.random()*2,life:30,maxLife:45,col:'rgba(255,70,0,.65)',sz:1.5});}
+  if(zone===5&&PARTS.length<70&&Math.random()<.12){PARTS.push({x:Math.random()*VW,y:Math.random()*VH,vx:(Math.random()-.5)*.2,vy:-.05,life:180,maxLife:220,col:'rgba(10,40,10,.05)',sz:45+Math.random()*60,fog:true});}
+  if(zone===6&&PARTS.length<100&&Math.random()<.35){const rx=Math.random()*VW;PARTS.push({x:rx,y:0,vx:(Math.random()-.5)*.5,vy:2+Math.random()*2,life:25,maxLife:40,col:'rgba(255,0,80,.55)',sz:1.5});}
+}
+function updParts(){
+  for(let i=PARTS.length-1;i>=0;i--){const p=PARTS[i];p.x+=p.vx;p.y+=p.vy;p.life--;if(!p.rain&&!p.fog)p.vy+=.07;if(p.fog)p.vy*=.99;if(p.life<=0)PARTS.splice(i,1);}
+  if(PARTS.length>320)PARTS.splice(0,PARTS.length-320);
+}
+function drawParts(cx,cy){
+  for(const p of PARTS){
+    const a=p.life/p.maxLife;
+    if(p.fog){X.fillStyle=p.col;X.beginPath();X.arc(p.x,p.y,p.sz*a,0,Math.PI*2);X.fill();continue;}
+    if(p.rain){X.strokeStyle=p.col;X.lineWidth=.5;X.beginPath();X.moveTo(p.x,p.y);X.lineTo(p.x+p.vx*3,p.y+p.vy*3);X.stroke();continue;}
+    X.globalAlpha=a;X.fillStyle=p.col;X.fillRect(p.x-cx-p.sz/2,p.y-cy-p.sz/2,p.sz,p.sz);X.globalAlpha=1;
+  }
+}
+function fireBullet(x,y,dx,dy,isPlayer,stun=0){BULLETS.push({x,y,dx:dx*8,dy:dy*8,isPlayer,life:55,stun,trail:[]});}
+function updBullets(){
+  for(let i=BULLETS.length-1;i>=0;i--){
+    const b=BULLETS[i];b.trail.push({x:b.x,y:b.y});if(b.trail.length>5)b.trail.shift();
+    b.x+=b.dx;b.y+=b.dy;b.life--;
+    if(solid(mapT(Math.floor(b.x/T),Math.floor(b.y/T)))){spark(b.x,b.y,4,'#ffcc44',2);BULLETS.splice(i,1);continue;}
+    if(b.isPlayer){
+      let hit=false;
+      for(const en of gs.enemies[gs.zone]||[]){
+        if(en.dead)continue;
+        if(Math.abs(b.x-en.x-7)<13&&Math.abs(b.y-en.y-7)<13){
+          const rw=WDEFS[gs.rangedId];
+          const dmg=rw.dmg[0]+Math.floor(Math.random()*(rw.dmg[1]-rw.dmg[0]));
+          en.hp-=dmg;en.iF=18;en.hf=10;en.state='chase';
+          if(b.stun>0)en.stunned=b.stun;
+          blood(en.x+7,en.y+7,6);
+          gs.dmgNums.push({x:en.x+7,y:en.y,val:dmg,life:50,col:'#ffcc44'});
+          gs.comboTimer=90;gs.combo++;
+          if(en.hp<=0){en.dead=true;en.dt=40;deathFx(en.x+7,en.y+7,en.col);dropLoot(en.x,en.y);gs.kills++;}
+          hit=true;
+        }
+      }
+      if(hit){BULLETS.splice(i,1);continue;}
+    } else {
+      if(Math.abs(b.x-gs.px-7)<11&&Math.abs(b.y-gs.py-7)<11&&gs.iF===0){
+        gs.hp-=15;gs.iF=35;gs.shake=10;spark(gs.px+7,gs.py+7,5,'#ff4422',2.5);
+        gs.dmgNums.push({x:gs.px+7,y:gs.py,val:15,life:50,col:'#ff3333'});
+        if(gs.hp<=0){gs.hp=0;gs.mode='gameover';gs.dt=0;}
+        BULLETS.splice(i,1);continue;
+      }
+    }
+    if(b.life<=0)BULLETS.splice(i,1);
+  }
+}
+function drawBullets(cx,cy){
+  for(const b of BULLETS){
+    const bx=b.x-cx,by=b.y-cy;
+    X.fillStyle=b.isPlayer?'#ffee55':'#ff5522';X.fillRect(bx-2,by-2,4,4);
+    if(b.trail.length>1){X.strokeStyle=b.isPlayer?'rgba(255,220,80,.5)':'rgba(255,80,30,.5)';X.lineWidth=1;X.beginPath();X.moveTo(b.trail[0].x-cx,b.trail[0].y-cy);for(const pt of b.trail)X.lineTo(pt.x-cx,pt.y-cy);X.stroke();}
+  }
+}
+function dropLoot(x,y){
+  if(Math.random()<.45){const t=Math.random()<.5?'hp':'ammo';LOOT.push({x:x+Math.random()*16-8,y:y+Math.random()*16-8,type:t,life:600,pulse:0});}
+}
+function updLoot(){
+  for(let i=LOOT.length-1;i>=0;i--){
+    const l=LOOT[i];l.life--;l.pulse=(l.pulse+.1)%Math.PI;
+    if(l.life<=0){LOOT.splice(i,1);continue;}
+    if(Math.abs(gs.px+7-l.x)<14&&Math.abs(gs.py+7-l.y)<14){
+      if(l.type==='hp'){gs.hp=Math.min(gs.maxHp,gs.hp+30);gs.dmgNums.push({x:l.x,y:l.y-8,val:30,life:50,col:'#44ff88'});}
+      else{const rw=WDEFS[gs.rangedId];gs.ammo=Math.min(rw.maxAmmo,gs.ammo+6);gs.dmgNums.push({x:l.x,y:l.y-8,val:6,life:50,col:'#ffee44'});}
+      spark(l.x,l.y,6,l.type==='hp'?'#44ff88':'#ffee44',2);LOOT.splice(i,1);
+    }
+  }
+}
+function drawLoot(cx,cy){
+  for(const l of LOOT){
+    const lx=l.x-cx,ly=l.y-cy,a=.55+Math.sin(l.pulse)*.3;
+    X.globalAlpha=a;X.fillStyle=l.type==='hp'?'#22cc55':'#ccaa22';X.fillRect(lx-4,ly-4,8,8);
+    X.fillStyle='rgba(255,255,255,.7)';X.font='5px Courier New';X.textAlign='center';X.fillText(l.type==='hp'?'HP':'AM',lx,ly+2);
+    X.globalAlpha=1;
+  }
+}
+
+// ── GAME STATE ───────────────────────────────────────────
+let gs={
+  mode:'title',zone:0,px:160,py:640,cam:{x:0,y:0},keys:{},
+  dialogue:null,examining:null,// {title, lines/desc, isTerminal}
+  journal:[],collected:new Set(),interacted:new Set(),
+  rep:{b9:50,drevkov:20,covenant:0,venn:30},
+  time:0,flash:0,flashMsg:'',titlePhase:0,titleTimer:0,jScroll:0,examScroll:0,
+  fps:0,fpsCount:0,optFocused:0,prevMode:'title',
+  hp:100,maxHp:100,ammo:12,ammoReload:0,
+  meleeId:'fists',rangedId:'pistol',
+  meleeOwned:['fists'],rangedOwned:['pistol'],
+  facing:{x:0,y:1},atkCd:0,atkActive:0,atkDir:{x:0,y:1},
+  iF:0,shake:0,dmgNums:[],enemies:[],dt:0,combo:0,comboTimer:0,kills:0,
+};
+
+// ── INPUT ────────────────────────────────────────────────
+document.addEventListener('keydown',e=>{
+  gs.keys[e.key]=true;
+  if(gs.mode==='title'){if(gs.titlePhase===1){if(e.key==='Enter'||e.key===' ')startGame();if(e.key==='o'||e.key==='O'){gs.prevMode='title';gs.mode='options';}}return;}
+  if(gs.mode==='gameover'){if(e.key==='Enter'||e.key===' ')startGame();return;}
+  if(e.key==='Escape'){
+    if(gs.mode==='dialogue'){endDlg();}
+    else if(gs.mode==='examining'){gs.examining=null;gs.mode='game';}
+    else if(gs.mode==='options'){gs.mode=gs.prevMode;if(gs.mode==='title')gs.titlePhase=1;}
+    else if(gs.mode==='journal'||gs.mode==='worldmap')gs.mode='game';
+    else{gs.prevMode='game';gs.mode='options';gs.optFocused=ODEFS.length-1;}
+    return;
+  }
+  if(gs.mode==='options'){
+    if(e.key==='ArrowUp')gs.optFocused=Math.max(0,gs.optFocused-1);
+    if(e.key==='ArrowDown')gs.optFocused=Math.min(ODEFS.length-1,gs.optFocused+1);
+    if(e.key==='Enter'||e.key===' '||e.key==='ArrowRight')optAct(gs.optFocused,1);
+    if(e.key==='ArrowLeft')optAct(gs.optFocused,-1);
+    return;
+  }
+  if(gs.mode==='examining'){
+    if(e.key==='ArrowDown')gs.examScroll+=20;if(e.key==='ArrowUp')gs.examScroll=Math.max(0,gs.examScroll-20);
+    return;
+  }
+  if(gs.mode==='dialogue'){if(e.key==='e'||e.key==='E'||e.key==='Enter'||e.key===' ')advDlg();return;}
+  if(gs.mode==='journal'){if(e.key==='j'||e.key==='J')gs.mode='game';if(e.key==='ArrowDown')gs.jScroll+=55;if(e.key==='ArrowUp')gs.jScroll=Math.max(0,gs.jScroll-55);return;}
+  if(gs.mode==='worldmap'){if(e.key==='Tab'){e.preventDefault();gs.mode='game';}return;}
+  if(gs.mode==='game'){
+    if(e.key==='j'||e.key==='J'){gs.mode='journal';gs.jScroll=0;}
+    if(e.key==='Tab'){e.preventDefault();gs.mode='worldmap';}
+    if(e.key==='e'||e.key==='E')tryInteract();
+    if(e.key==='f'||e.key==='F')playerMelee();
+    if(e.key==='q'||e.key==='Q')playerShoot();
+    if(e.key==='3')cycleMelee();
+    if(e.key==='4')cycleRanged();
+  }
+});
+document.addEventListener('keyup',e=>{gs.keys[e.key]=false;});
+
+function optAct(i,dir=1){
+  const it=ODEFS[i];if(!it)return;
+  if(it.t==='action'){gs.mode=gs.prevMode;if(gs.mode==='title')gs.titlePhase=1;return;}
+  if(it.t==='toggle'){OPT[it.k]=!OPT[it.k];return;}
+  if(it.t==='range'){OPT[it.k]=Math.round(Math.max(it.min,Math.min(it.max,OPT[it.k]+it.step*dir))*100)/100;return;}
+  if(it.t==='cycle'){
+    const c=it.vs.indexOf(OPT[it.k]);OPT[it.k]=it.vs[(c+dir+it.vs.length)%it.vs.length];
+    if(it.k==='screenSize')applySize(OPT.screenSize);
+  }
+}
+function cycleMelee(){
+  if(gs.meleeOwned.length<2)return;
+  const i=gs.meleeOwned.indexOf(gs.meleeId);
+  gs.meleeId=gs.meleeOwned[(i+1)%gs.meleeOwned.length];
+  gs.flash=60;gs.flashMsg='MELEE: '+WDEFS[gs.meleeId].name.toUpperCase();
+}
+function cycleRanged(){
+  if(gs.rangedOwned.length<2)return;
+  const i=gs.rangedOwned.indexOf(gs.rangedId);
+  gs.rangedId=gs.rangedOwned[(i+1)%gs.rangedOwned.length];
+  const rw=WDEFS[gs.rangedId];gs.ammo=rw.maxAmmo;gs.ammoReload=0;
+  gs.flash=60;gs.flashMsg='RANGED: '+rw.name.toUpperCase();
+}
+function startGame(){
+  gs.mode='game';gs.zone=0;gs.px=160;gs.py=640;
+  gs.journal=[];gs.collected=new Set();gs.interacted=new Set();
+  gs.rep={b9:50,drevkov:20,covenant:0,venn:30};gs.cam={x:0,y:0};
+  gs.hp=100;gs.maxHp=100;gs.ammo=12;gs.ammoReload=0;
+  gs.meleeId='fists';gs.rangedId='pistol';gs.meleeOwned=['fists'];gs.rangedOwned=['pistol'];
+  gs.atkCd=0;gs.atkActive=0;gs.iF=0;gs.shake=0;gs.dmgNums=[];gs.combo=0;gs.comboTimer=0;gs.kills=0;
+  gs.enemies=initEnemies();PARTS.length=0;BULLETS.length=0;LOOT.length=0;
+}
+
+// ── TOUCH ────────────────────────────────────────────────
+const joy={active:false,id:null,cx:0,cy:0,dx:0,dy:0};
+const jEl=document.getElementById('joy'),jKnob=document.getElementById('jknob'),dtap=document.getElementById('dtap');
+function initTouch(){
+  if(!('ontouchstart' in window||navigator.maxTouchPoints>0))return;
+  document.body.classList.add('touch');
+  jEl.addEventListener('touchstart',e=>{e.preventDefault();const t=e.changedTouches[0],r=jEl.getBoundingClientRect();joy.active=true;joy.id=t.identifier;joy.cx=r.left+r.width/2;joy.cy=r.top+r.height/2;updJoy(t.clientX,t.clientY);},{passive:false});
+  document.addEventListener('touchmove',e=>{if(!joy.active)return;for(const t of e.changedTouches)if(t.identifier===joy.id){updJoy(t.clientX,t.clientY);break;}},{passive:false});
+  document.addEventListener('touchend',e=>{for(const t of e.changedTouches)if(t.identifier===joy.id){joy.active=false;joy.dx=0;joy.dy=0;jKnob.style.transform='translate(-50%,-50%)';break;}});
+  document.getElementById('bint').addEventListener('touchstart',e=>{e.preventDefault();if(gs.mode==='dialogue')advDlg();else if(gs.mode==='examining'){gs.examining=null;gs.mode='game';}else if(gs.mode==='game')tryInteract();},{passive:false});
+  document.getElementById('batk').addEventListener('touchstart',e=>{e.preventDefault();if(gs.mode==='game')playerMelee();else if(gs.mode==='gameover')startGame();},{passive:false});
+  document.getElementById('bsht').addEventListener('touchstart',e=>{e.preventDefault();if(gs.mode==='game')playerShoot();},{passive:false});
+  document.getElementById('bjrn').addEventListener('touchstart',e=>{e.preventDefault();if(gs.mode==='game'){gs.mode='journal';gs.jScroll=0;}else if(gs.mode==='journal')gs.mode='game';},{passive:false});
+  document.getElementById('bmap').addEventListener('touchstart',e=>{e.preventDefault();if(gs.mode==='game')gs.mode='worldmap';else if(gs.mode==='worldmap')gs.mode='game';},{passive:false});
+  document.getElementById('bwep').addEventListener('touchstart',e=>{e.preventDefault();cycleMelee();},{passive:false});
+  document.getElementById('bopt').addEventListener('touchstart',e=>{
+    e.preventDefault();
+    if(gs.mode==='options'){gs.mode=gs.prevMode;if(gs.mode==='title')gs.titlePhase=1;}
+    else if(gs.mode==='dialogue')advDlg();
+    else if(gs.mode==='examining'){gs.examining=null;gs.mode='game';}
+    else if(gs.mode==='journal'||gs.mode==='worldmap')gs.mode='game';
+    else{gs.prevMode=gs.mode;gs.mode='options';gs.optFocused=0;}
+  },{passive:false});
+  dtap.addEventListener('touchstart',e=>{e.preventDefault();advDlg();},{passive:false});
+  C.addEventListener('touchstart',e=>{
+    if(gs.mode==='options'){
+      e.preventDefault();const rc=C.getBoundingClientRect(),sx=VW/rc.width;const t=e.changedTouches[0];const cx2=(t.clientX-rc.left)*sx,cy2=(t.clientY-rc.top)*(VH/rc.height);
+      for(let i=0;i<ODEFS.length;i++){const iy=80+i*44;if(cy2>=iy&&cy2<iy+44&&cx2>=60&&cx2<=740){gs.optFocused=i;optAct(i,cx2<VW/2?-1:1);break;}}
+    } else if(gs.mode==='title'&&gs.titlePhase===1) startGame();
+    else if(gs.mode==='examining'){
+      const rc=C.getBoundingClientRect();const t=e.changedTouches[0];const cy2=(t.clientY-rc.top)*(VH/rc.height);
+      if(cy2<VH/2)gs.examScroll=Math.max(0,gs.examScroll-30);else gs.examScroll+=30;
+    }
+  },{passive:false});
+}
+function updJoy(cx,cy){const r=jEl.getBoundingClientRect(),rad=r.width/2;let dx=cx-joy.cx,dy=cy-joy.cy;const d=Math.sqrt(dx*dx+dy*dy),cl=Math.min(d,rad*.72);if(d>0){dx=dx/d*cl;dy=dy/d*cl;}joy.dx=dx/rad;joy.dy=dy/rad;jKnob.style.transform=`translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px))`;}
+
+// ── INTERACTION ──────────────────────────────────────────
+function tryInteract(){
+  const rng=36;
+  for(const e of ENT[gs.zone]){
+    if(e.type==='door')continue;
+    const ex=(e.x||0)+(e.w||14)/2,ey=(e.y||0)+(e.h||14)/2;
+    if(Math.abs((gs.px+7)-ex)>rng||Math.abs((gs.py+7)-ey)>rng)continue;
+    if(e.type==='npc'){openDlg(e);return;}
+    if(e.type==='doc'&&!e.hit){collectDoc(e);return;}
+    if(e.type==='terminal'||e.type==='picture'||e.type==='cocoon'){openExamine(e);return;}
+    if(e.type==='locker'&&!e.contents.opened){openLocker(e);return;}
+    if(e.type==='weapon_pickup'){pickupWeapon(e);return;}
+  }
+}
+function openDlg(npc){
+  gs.dialogue={npc,lines:npc.lines,idx:0};gs.mode='dialogue';dtap.classList.add('on');
+  if(!gs.interacted.has(npc.name)){gs.interacted.add(npc.name);npc.hit=true;const d={b9:5,drevkov:10,covenant:3,venn:4};if(npc.fac in d)gs.rep[npc.fac]=Math.min(100,gs.rep[npc.fac]+(d[npc.fac]||3));}
+}
+function advDlg(){if(!gs.dialogue)return;gs.dialogue.idx++;if(gs.dialogue.idx>=gs.dialogue.lines.length)endDlg();}
+function endDlg(){gs.dialogue=null;gs.mode='game';dtap.classList.remove('on');}
+function collectDoc(doc){
+  if(gs.collected.has(doc.name))return;
+  gs.collected.add(doc.name);doc.hit=true;
+  gs.journal.push({title:doc.title,body:doc.body,tag:doc.tag,zone:ZT[gs.zone].nm});
+  gs.flash=180;gs.flashMsg='DOCUMENT SECURED: '+doc.name;
+}
+function openExamine(e){
+  gs.examining={title:e.title,lines:e.lines||null,desc:e.desc||null,isTerminal:e.type==='terminal',isCocoon:e.type==='cocoon'};
+  gs.examScroll=0;gs.mode='examining';
+}
+function openLocker(locker){
+  const c=locker.contents;locker.contents.opened=true;
+  if(c.type==='weapon_pickup'){pickupWeaponById(c.weaponId,c.label);}
+  else if(c.type==='ammo'){const rw=WDEFS[gs.rangedId];gs.ammo=Math.min(rw.maxAmmo,gs.ammo+c.amount);gs.flash=120;gs.flashMsg='AMMO RESTOCKED: +'+c.amount;}
+}
+function pickupWeapon(e){if(e.picked)return;e.picked=true;pickupWeaponById(e.weaponId,e.label);}
+function pickupWeaponById(id,label){
+  const w=WDEFS[id];if(!w)return;
+  gs.flash=200;gs.flashMsg='EQUIPPED: '+w.name.toUpperCase()+(label?' ('+label+')':'');
+  if(w.type==='melee'){if(!gs.meleeOwned.includes(id))gs.meleeOwned.push(id);gs.meleeId=id;}
+  else{if(!gs.rangedOwned.includes(id))gs.rangedOwned.push(id);gs.rangedId=id;gs.ammo=w.maxAmmo;gs.ammoReload=0;}
+  spark(gs.px+7,gs.py+7,10,'#ffcc44',3);
+}
+function nearEnt(){
+  const rng=40;
+  for(const e of ENT[gs.zone]){
+    if(e.type==='door')continue;
+    if(e.type==='doc'&&e.hit)continue;
+    if(e.type==='locker'&&e.contents.opened)continue;
+    const ex=(e.x||0)+(e.w||14)/2,ey=(e.y||0)+(e.h||14)/2;
+    if(Math.abs((gs.px+7)-ex)<rng&&Math.abs((gs.py+7)-ey)<rng)return e;
+  }
+  return null;
+}
+
+// ── COMBAT ───────────────────────────────────────────────
+function playerMelee(){
+  if(gs.atkCd>0||gs.mode!=='game')return;
+  const mw=WDEFS[gs.meleeId];
+  gs.atkCd=mw.cd;gs.atkActive=8;gs.atkDir={x:gs.facing.x,y:gs.facing.y};
+  muzzleFlash(gs.px+7+gs.facing.x*18,gs.py+7+gs.facing.y*18);
+}
+function playerShoot(){
+  if(gs.ammo<=0||gs.mode!=='game')return;
+  const rw=WDEFS[gs.rangedId];
+  const count=rw.count||1;
+  for(let i=0;i<count;i++){
+    const spread=(Math.random()-.5)*2*rw.spread;
+    const ang=Math.atan2(gs.facing.y,gs.facing.x)+spread;
+    fireBullet(gs.px+7+gs.facing.x*8,gs.py+7+gs.facing.y*8,Math.cos(ang),Math.sin(ang),true,rw.stun||0);
+  }
+  gs.ammo--;if(gs.ammo===0)gs.ammoReload=rw.reload||160;
+  muzzleFlash(gs.px+7+gs.facing.x*10,gs.py+7+gs.facing.y*10);
+}
+function updateCombat(){
+  const mw=WDEFS[gs.meleeId];
+  if(gs.atkCd>0)gs.atkCd--;
+  if(gs.ammoReload>0){gs.ammoReload--;if(gs.ammoReload===0){const rw=WDEFS[gs.rangedId];gs.ammo=rw.maxAmmo;}}
+  if(gs.atkActive>0){
+    gs.atkActive--;
+    const ar=mw.reach,aw=22,ah=22;
+    const hx=gs.px+7+gs.atkDir.x*ar-aw/2,hy=gs.py+7+gs.atkDir.y*ar-ah/2;
+    for(const en of gs.enemies[gs.zone]||[]){
+      if(en.dead||en.iF>0)continue;
+      if(hx<en.x+14&&hx+aw>en.x&&hy<en.y+14&&hy+ah>en.y){
+        const dmg=mw.dmg[0]+Math.floor(Math.random()*(mw.dmg[1]-mw.dmg[0]));
+        en.hp-=dmg;en.iF=18;en.hf=10;en.state='chase';
+        if(mw.stun>0)en.stunned=mw.stun;
+        blood(en.x+7,en.y+7,5);
+        gs.dmgNums.push({x:en.x+7,y:en.y-4,val:dmg,life:50,col:'#ffcc44'});
+        gs.comboTimer=90;gs.combo++;
+        if(en.hp<=0){en.dead=true;en.dt=40;deathFx(en.x+7,en.y+7,en.col);dropLoot(en.x,en.y);gs.kills++;}
+      }
+    }
+  }
+  if(gs.iF>0)gs.iF--;if(gs.shake>0)gs.shake--;
+  if(gs.comboTimer>0){gs.comboTimer--;if(gs.comboTimer===0)gs.combo=0;}
+  gs.dmgNums=gs.dmgNums.filter(n=>{n.life--;n.y-=.4;return n.life>0;});
+  updBullets();updLoot();updParts();
+  for(const en of gs.enemies[gs.zone]||[]){
+    if(en.dead){en.dt--;continue;}
+    if(en.iF>0)en.iF--;if(en.hf>0)en.hf--;
+    if(en.atkCd>0)en.atkCd--;if(en.shootCd>0)en.shootCd--;
+    if(en.stunned>0){en.stunned--;continue;}
+    const pdx=(gs.px+7)-(en.x+7),pdy=(gs.py+7)-(en.y+7),dist=Math.sqrt(pdx*pdx+pdy*pdy);
+    if(en.state==='patrol'){
+      if(dist<en.agr)en.state='chase';
+      else{const pt=en.patrol[en.ptIdx],dx2=pt.x-en.x,dy2=pt.y-en.y,d2=Math.sqrt(dx2*dx2+dy2*dy2);if(d2<4)en.ptIdx=(en.ptIdx+1)%en.patrol.length;else{moveEn(en,dx2/d2*en.spd*.5,dy2/d2*en.spd*.5);en.dir={x:dx2/d2,y:dy2/d2};}}
+    } else if(en.state==='chase'){
+      if(dist>en.agr*1.6)en.state='patrol';
+      else if(dist<20){if(en.atkCd===0&&gs.iF===0){gs.hp-=en.dmg;gs.iF=38;gs.shake=12;en.atkCd=65;spark(gs.px+7,gs.py+7,6,'#ff3311',3);gs.dmgNums.push({x:gs.px+7,y:gs.py-4,val:en.dmg,life:50,col:'#ff3333'});if(gs.hp<=0){gs.hp=0;gs.mode='gameover';gs.dt=0;}}}
+      else if(en.shoot&&dist<160&&en.shootCd===0){const d=Math.sqrt(pdx*pdx+pdy*pdy);fireBullet(en.x+7,en.y+7,pdx/d,pdy/d,false);en.shootCd=80;}
+      else{moveEn(en,pdx/dist*en.spd,pdy/dist*en.spd);en.dir={x:pdx/dist,y:pdy/dist};}
+    }
+  }
+}
+function moveEn(en,dx,dy){
+  const PW=14,PH=14,m=2;
+  const nx=en.x+dx;if(!solid(mapT(Math.floor((nx+m)/T),Math.floor((en.y+m)/T)))&&!solid(mapT(Math.floor((nx+PW-m)/T),Math.floor((en.y+m)/T)))&&!solid(mapT(Math.floor((nx+m)/T),Math.floor((en.y+PH-m)/T)))&&!solid(mapT(Math.floor((nx+PW-m)/T),Math.floor((en.y+PH-m)/T))))en.x=nx;
+  const ny=en.y+dy;if(!solid(mapT(Math.floor((en.x+m)/T),Math.floor((ny+m)/T)))&&!solid(mapT(Math.floor((en.x+PW-m)/T),Math.floor((ny+m)/T)))&&!solid(mapT(Math.floor((en.x+m)/T),Math.floor((ny+PH-m)/T)))&&!solid(mapT(Math.floor((en.x+PW-m)/T),Math.floor((ny+PH-m)/T))))en.y=ny;
+}
+
+// ── UPDATE ───────────────────────────────────────────────
+function update(){
+  gs.time++;gs.fpsCount++;if(gs.time%60===0){gs.fps=gs.fpsCount;gs.fpsCount=0;}
+  if(gs.flash>0)gs.flash--;
+  if(gs.mode==='title'){gs.titleTimer++;if(gs.titlePhase===0&&gs.titleTimer>100)gs.titlePhase=1;return;}
+  if(gs.mode==='gameover'){gs.dt++;return;}
+  if(gs.mode!=='game')return;
+  const sp=2.3;let dx=0,dy=0;
+  if(gs.keys['ArrowLeft']||gs.keys['a']||gs.keys['A'])dx-=sp;if(gs.keys['ArrowRight']||gs.keys['d']||gs.keys['D'])dx+=sp;
+  if(gs.keys['ArrowUp']||gs.keys['w']||gs.keys['W'])dy-=sp;if(gs.keys['ArrowDown']||gs.keys['s']||gs.keys['S'])dy+=sp;
+  if(joy.active){if(Math.abs(joy.dx)>.14)dx+=joy.dx*sp*1.2;if(Math.abs(joy.dy)>.14)dy+=joy.dy*sp*1.2;}
+  if(Math.abs(dx)+Math.abs(dy)>.1){const dm=Math.sqrt(dx*dx+dy*dy);gs.facing={x:dx/dm,y:dy/dm};}
+  const PW=14,PH=14,m=2;
+  const nx=gs.px+dx;if(!solid(mapT(Math.floor((nx+m)/T),Math.floor((gs.py+m)/T)))&&!solid(mapT(Math.floor((nx+PW-m)/T),Math.floor((gs.py+m)/T)))&&!solid(mapT(Math.floor((nx+m)/T),Math.floor((gs.py+PH-m)/T)))&&!solid(mapT(Math.floor((nx+PW-m)/T),Math.floor((gs.py+PH-m)/T))))gs.px=nx;
+  const ny=gs.py+dy;if(!solid(mapT(Math.floor((gs.px+m)/T),Math.floor((ny+m)/T)))&&!solid(mapT(Math.floor((gs.px+PW-m)/T),Math.floor((ny+m)/T)))&&!solid(mapT(Math.floor((gs.px+m)/T),Math.floor((ny+PH-m)/T)))&&!solid(mapT(Math.floor((gs.px+PW-m)/T),Math.floor((ny+PH-m)/T))))gs.py=ny;
+  const d=DIMS[gs.zone];gs.cam.x+=(gs.px-VW/2+7-gs.cam.x)*.12;gs.cam.y+=(gs.py-VH/2+7-gs.cam.y)*.12;
+  gs.cam.x=Math.max(0,Math.min(d.c*T-VW,gs.cam.x));gs.cam.y=Math.max(0,Math.min(d.r*T-VH,gs.cam.y));
+  for(const e of ENT[gs.zone]){
+    if(e.type!=='door')continue;
+    if(gs.px+PW>e.x&&gs.px<e.x+e.w&&gs.py+PH>e.y&&gs.py<e.y+e.h){
+      gs.zone=e.toZone;gs.px=e.toX;gs.py=e.toY;const nd=DIMS[gs.zone];
+      gs.cam.x=Math.max(0,Math.min(nd.c*T-VW,gs.px-VW/2));gs.cam.y=Math.max(0,Math.min(nd.r*T-VH,gs.py-VH/2));
+      gs.flash=60;gs.flashMsg='— '+ZT[gs.zone].nm+' —';break;
+    }
+  }
+  atmo(gs.zone);updateCombat();
+}
+
+// ── DRAW HELPERS ─────────────────────────────────────────
+function wrapText(txt,x,y,mw,lh){const ws=txt.split(' ');let l='';for(const w of ws){const t=l?l+' '+w:w;if(X.measureText(t).width>mw&&l){X.fillText(l,x,y);l=w;y+=lh;}else l=t;}if(l)X.fillText(l,x,y);return y;}
+function drawPlayer(cx,cy){
+  const px=gs.px-cx,py=gs.py-cy,hurt=gs.iF>30,wf=Math.floor(gs.time/6)%2;
+  const mv=Math.abs(joy.dx)>.1||Math.abs(joy.dy)>.1||gs.keys['ArrowLeft']||gs.keys['ArrowRight']||gs.keys['ArrowUp']||gs.keys['ArrowDown']||gs.keys['a']||gs.keys['d']||gs.keys['w']||gs.keys['s'];
+  if(hurt)X.globalAlpha=.5+Math.sin(gs.time*.5)*.4;
+  X.fillStyle='rgba(0,0,0,.35)';X.beginPath();X.ellipse(px+7,py+15,7,3,0,0,Math.PI*2);X.fill();
+  X.fillStyle=hurt?'#ff2200':'#1e2840';X.fillRect(px+2,py+5,10,10);
+  X.fillStyle=hurt?'#ff5522':'#2a3a58';X.fillRect(px+1,py+4,12,4);
+  X.fillStyle=hurt?'#ffcc44':'#d4b896';X.beginPath();X.arc(px+7,py+3,4,0,Math.PI*2);X.fill();
+  X.fillStyle=hurt?'#cc1100':'#151e30';
+  if(mv){X.fillRect(px+2,py+14,5,wf===0?4:2);X.fillRect(px+7,py+14,5,wf===0?2:4);}
+  else{X.fillRect(px+2,py+14,5,3);X.fillRect(px+7,py+14,5,3);}
+  X.fillStyle=hurt?'#ffffff':'#88aaff';X.beginPath();X.arc(px+7+gs.facing.x*5,py+7+gs.facing.y*5,1.5,0,Math.PI*2);X.fill();
+  X.globalAlpha=1;
+}
+function drawEnemy(en,cx,cy){
+  if(en.dead){if(en.dt>0){const a=en.dt/40;X.globalAlpha=a;X.fillStyle=en.col;X.fillRect(en.x-cx,en.y-cy,14,14);X.globalAlpha=1;}return;}
+  const ex=en.x-cx,ey=en.y-cy,hurt=en.hf>0,bc=hurt?'#ffffff':en.col;
+  const stunCol=en.stunned>0;
+  X.fillStyle='rgba(0,0,0,.3)';X.beginPath();X.ellipse(ex+7,ey+15,6,3,0,0,Math.PI*2);X.fill();
+  if(en.lbl==='BOSS'){
+    X.fillStyle=stunCol?'#aaeeff':bc;X.fillRect(ex-2,ey-2,18,18);
+    X.strokeStyle='rgba(255,200,0,.8)';X.lineWidth=1.5;X.strokeRect(ex-2,ey-2,18,18);
+    X.fillStyle='#fff';X.font='bold 6px Courier New';X.textAlign='center';X.fillText('BOSS',ex+7,ex+10);
+  } else if(en.lbl==='ELT'){
+    X.fillStyle=stunCol?'#aaeeff':bc;X.fillRect(ex,ey,14,14);
+    X.strokeStyle='rgba(255,120,0,.6)';X.lineWidth=1;X.strokeRect(ex,ey,14,14);
+    X.fillStyle='rgba(255,255,255,.7)';X.font='5px Courier New';X.textAlign='center';X.fillText('ELT',ex+7,ey+9);
+  } else if(en.lbl==='SHT'||en.lbl==='GRD'){
+    X.fillStyle=stunCol?'#aaeeff':bc;X.beginPath();X.moveTo(ex+7,ey);X.lineTo(ex+14,ey+7);X.lineTo(ex+7,ey+14);X.lineTo(ex,ey+7);X.closePath();X.fill();
+    X.fillStyle='rgba(255,255,255,.6)';X.font='4px Courier New';X.textAlign='center';X.fillText(en.lbl,ex+7,ey+9);
+  } else {
+    X.fillStyle=stunCol?'#aaeeff':bc;X.fillRect(ex,ey,14,14);
+    X.fillStyle='rgba(255,255,255,.5)';X.font='4px Courier New';X.textAlign='center';X.fillText(en.lbl,ex+7,ey+10);
+  }
+  if(stunCol){X.fillStyle='rgba(150,220,255,.7)';X.font='9px Courier New';X.textAlign='center';X.fillText('⚡',ex+7,ey-7);}
+  const hbw=18,hbx=ex-2,hby=ey-7;
+  X.fillStyle='rgba(0,0,0,.5)';X.fillRect(hbx,hby,hbw,3);
+  X.fillStyle=en.hp/en.maxHp>.5?'#33cc44':en.hp/en.maxHp>.25?'#ccaa22':'#cc3322';
+  X.fillRect(hbx,hby,hbw*Math.max(0,en.hp/en.maxHp),3);
+  if(en.state==='chase'&&!stunCol){X.fillStyle='rgba(255,60,40,.8)';X.font='bold 9px Courier New';X.textAlign='center';X.fillText('!',ex+7,ey-9+Math.sin(gs.time*.2)*1.5);}
+}
+function drawEntityIcon(e,cx,cy){
+  const ex=e.x-cx,ey=e.y-cy;
+  const iconMap={terminal:'#00aaff',picture:'#cc8822',cocoon:'#aa4400',locker:'#888833',weapon_pickup:'#ffcc00'};
+  const col=iconMap[e.type]||'#aaaaaa';
+  const pu=.5+Math.sin(gs.time*.07)*.3;
+  X.fillStyle=col;X.globalAlpha=pu*.4;X.fillRect(ex-3,ey-3,e.w+6,e.h+6);X.globalAlpha=1;
+  X.fillStyle=col;X.fillRect(ex,ey,e.w,e.h);
+  X.fillStyle='rgba(255,255,255,.75)';X.font=fS(7);X.textAlign='center';
+  const labels={terminal:'TRM',picture:'PIC',cocoon:'⚙',locker:'BOX',weapon_pickup:'WPN',doc:'DOC'};
+  X.fillText(labels[e.type]||'?',ex+e.w/2,ey+e.h/2+2);
+  const dnear=Math.hypot((gs.px+7)-(e.x+e.w/2),(gs.py+7)-(e.y+e.h/2));
+  if(dnear<42){X.fillStyle='rgba(200,220,80,.9)';X.font=fS(9);X.fillText('[E]',ex+e.w/2,ey-7+Math.sin(gs.time*.1)*2);}
+}
+
+// ── RENDER ───────────────────────────────────────────────
+function render(){
+  X.clearRect(0,0,VW,VH);
+  if(gs.mode==='title'){rTitle();return;}if(gs.mode==='gameover'){rGameOver();return;}
+  if(gs.mode==='options'){rOptions();return;}if(gs.mode==='worldmap'){rWorldMap();return;}
+  if(gs.mode==='journal'){rJournal();return;}if(gs.mode==='examining'){rExamine();return;}
+  const z=gs.zone,zt=ZT[z];
+  const shx=gs.shake?(Math.random()-.5)*gs.shake*1.2:0,shy=gs.shake?(Math.random()-.5)*gs.shake*.8:0;
+  X.fillStyle=zt.bg;X.fillRect(0,0,VW,VH);
+  X.save();if(gs.shake)X.translate(shx,shy);
+  const cx=Math.floor(gs.cam.x),cy=Math.floor(gs.cam.y);
+  const d=DIMS[z],sc=Math.max(0,Math.floor(cx/T)),sr=Math.max(0,Math.floor(cy/T));
+  const ec=Math.min(d.c,sc+Math.ceil(VW/T)+2),er=Math.min(d.r,sr+Math.ceil(VH/T)+2);
+  for(let row=sr;row<er;row++)for(let col=sc;col<ec;col++)drawTile(mapT(col,row),col*T-cx,row*T-cy,z,gs.time,col,row);
+  for(const e of ENT[z]){
+    const ex=e.x-cx,ey=e.y-cy;
+    if(e.type==='door'){X.fillStyle='rgba(30,200,50,.08)';X.fillRect(ex,ey,e.w,e.h);X.strokeStyle='rgba(60,240,80,.32)';X.lineWidth=1;X.strokeRect(ex,ey,e.w,e.h);X.fillStyle='rgba(80,255,80,.7)';X.font=fS(7);X.textAlign='center';X.fillText(e.label,ex+e.w/2,ey-4);continue;}
+    if(e.type==='npc'){
+      X.fillStyle='rgba(0,0,0,.28)';X.fillRect(ex+2,ey+e.h-2,e.w-2,4);X.fillStyle=e.col;X.fillRect(ex,ey,e.w,e.h);
+      X.fillStyle='rgba(255,255,255,.85)';X.font='bold 6px Courier New';X.textAlign='center';X.fillText(e.port||'?',ex+e.w/2,ey+e.h/2+2);
+      if(Math.hypot((gs.px+7)-(e.x+7),(gs.py+7)-(e.y+7))<42){X.fillStyle='rgba(240,240,80,.9)';X.font=fS(9);X.fillText('[E]',ex+e.w/2,ey-7+Math.sin(gs.time*.1)*2);}
+      continue;
+    }
+    if(e.type==='doc'){if(e.hit)continue;drawEntityIcon(e,cx,cy);continue;}
+    if(e.type==='terminal'||e.type==='picture'||e.type==='cocoon'){drawEntityIcon(e,cx,cy);continue;}
+    if(e.type==='locker'){if(e.contents.opened){X.fillStyle='rgba(80,80,60,.4)';X.fillRect(ex,ey,e.w,e.h);X.fillStyle='rgba(150,150,100,.4)';X.font=fS(6);X.textAlign='center';X.fillText('OPEN',ex+e.w/2,ey+e.h/2+2);}else drawEntityIcon(e,cx,cy);continue;}
+    if(e.type==='weapon_pickup'){if(!e.picked)drawEntityIcon(e,cx,cy);continue;}
+  }
+  drawLoot(cx,cy);
+  for(const en of gs.enemies[z]||[])drawEnemy(en,cx,cy);
+  drawPlayer(cx,cy);
+  if(gs.atkActive>0){const mw=WDEFS[gs.meleeId],ar=mw.reach,ax=gs.px+7+gs.atkDir.x*ar-cx,ay=gs.py+7+gs.atkDir.y*ar-cy,al=gs.atkActive/8;X.strokeStyle=`rgba(255,215,60,${al*.9})`;X.lineWidth=2.5;X.beginPath();X.arc(ax,ay,13,0,Math.PI*2);X.stroke();X.fillStyle=`rgba(255,200,40,${al*.2})`;X.fill();const perp={x:-gs.atkDir.y,y:gs.atkDir.x};X.strokeStyle=`rgba(255,255,150,${al*.6})`;X.lineWidth=1.5;X.beginPath();X.moveTo(ax+perp.x*14,ay+perp.y*14);X.lineTo(ax-perp.x*14,ay-perp.y*14);X.stroke();}
+  drawBullets(cx,cy);drawParts(cx,cy);
+  for(const n of gs.dmgNums){const a=n.life/50;X.globalAlpha=a;X.fillStyle=n.col;X.font=`bold ${Math.round(10*a+7)}px Courier New`;X.textAlign='center';X.fillText('-'+Math.abs(n.val),n.x-cx,n.y-cy);X.globalAlpha=1;}
+  X.restore();
+  if(z===1){X.strokeStyle='rgba(100,130,200,.06)';X.lineWidth=.5;for(let i=0;i<30;i++){const rx=(gs.time*2+i*73)%VW,ry=(gs.time*6+i*127)%VH;X.beginPath();X.moveTo(rx,ry);X.lineTo(rx-4,ry+12);X.stroke();}}
+  if(gs.iF>32){const a=(gs.iF-32)/8*.4;X.fillStyle=`rgba(200,20,10,${a})`;X.fillRect(0,0,VW,VH);}
+  if(OPT.brightness!==1){X.fillStyle=OPT.brightness<1?`rgba(0,0,0,${(1-OPT.brightness)*.65})`:`rgba(255,245,200,${(OPT.brightness-1)*.32})`;X.fillRect(0,0,VW,VH);}
+  if(OPT.vignette){const vg=X.createRadialGradient(VW/2,VH/2,VH*.22,VW/2,VH/2,VH*.82);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(0,0,0,.58)');X.fillStyle=vg;X.fillRect(0,0,VW,VH);}
+  if(OPT.scanlines)for(let sy=0;sy<VH;sy+=3){X.fillStyle='rgba(0,0,0,.07)';X.fillRect(0,sy,VW,1);}
+  rHUD();
+  if(gs.flash>0){const a=Math.min(1,gs.flash/40);X.fillStyle=`rgba(0,0,0,${a*.72})`;X.fillRect(0,VH/2-18,VW,36);X.fillStyle=`rgba(100,210,100,${a})`;X.font=fS(12);X.textAlign='center';X.fillText(gs.flashMsg,VW/2,VH/2+4);}
+  if(gs.mode==='dialogue'&&gs.dialogue)rDialogue();
+  if(OPT.showFPS){X.fillStyle='rgba(255,255,80,.6)';X.font='9px Courier New';X.textAlign='left';X.fillText(gs.fps+'fps',4,VH-22);}
+}
+
+// ── HUD ──────────────────────────────────────────────────
+function rHUD(){
+  const zt=ZT[gs.zone],mw=WDEFS[gs.meleeId],rw=WDEFS[gs.rangedId];
+  X.fillStyle='rgba(0,0,0,.76)';X.fillRect(0,0,VW,42);
+  X.strokeStyle=zt.ac;X.lineWidth=.5;X.globalAlpha=.25;X.beginPath();X.moveTo(0,42);X.lineTo(VW,42);X.stroke();X.globalAlpha=1;
+  X.fillStyle=zt.tx;X.font=fS(9);X.textAlign='left';X.fillText('▸ '+zt.nm.toUpperCase(),8,13);
+  // HP bar
+  const hpPct=gs.hp/gs.maxHp,hcol=hpPct>.6?'#28cc44':hpPct>.3?'#ccaa22':'#cc2222';
+  X.fillStyle='rgba(0,0,0,.5)';X.fillRect(8,17,108,5);X.fillStyle=hcol;X.fillRect(8,17,108*hpPct,5);X.fillStyle='rgba(160,180,160,.5)';X.font=fS(7);X.fillText('HP '+gs.hp,8,30);
+  // Ammo bar
+  const amPct=gs.ammo/(rw.maxAmmo||12);
+  X.fillStyle='rgba(0,0,0,.5)';X.fillRect(120,17,68,5);
+  X.fillStyle=gs.ammoReload>0?`rgba(200,180,50,${.3+(.4)*gs.ammoReload/(rw.reload||160)})`:'rgba(220,180,40,.75)';
+  X.fillRect(120,17,68*(gs.ammoReload>0?(1-gs.ammoReload/(rw.reload||160)):amPct),5);
+  X.fillStyle='rgba(170,160,130,.5)';X.font=fS(7);X.fillText(gs.ammoReload>0?'RELOAD...':rw.name+' '+gs.ammo,120,30);
+  // Weapon display
+  X.fillStyle=mw.col;X.font=fS(7);X.fillText('[F]'+mw.icon+mw.name,200,13);
+  X.fillStyle=rw.col;X.fillText('[Q]'+rw.icon+rw.name+(gs.meleeOwned.length+gs.rangedOwned.length>2?' [3/4:swap]':''),200,24);
+  // ATK cooldown
+  if(gs.atkCd>0){X.fillStyle='rgba(0,0,0,.5)';X.fillRect(196,31,48,4);X.fillStyle='rgba(255,180,40,.6)';X.fillRect(196,31,48*(1-gs.atkCd/mw.cd),4);}
+  // Combo
+  if(gs.combo>1){X.fillStyle=`rgba(255,200,50,${Math.min(1,gs.comboTimer/40)})`;X.font=`bold ${fS(13)}`;X.textAlign='center';X.fillText(gs.combo+'x COMBO',VW/2,30);}
+  // Rep bars
+  const reps=[{l:'B9',v:gs.rep.b9,c:'#2244ff'},{l:'DRV',v:gs.rep.drevkov,c:'#22aa44'},{l:'CVN',v:gs.rep.covenant,c:'#aa2222'},{l:'VNN',v:gs.rep.venn,c:'#aaaa22'}];
+  let rx=VW-8;for(let i=reps.length-1;i>=0;i--){const r=reps[i];rx-=40+20;X.fillStyle='rgba(255,255,255,.05)';X.fillRect(rx,10,38,6);X.fillStyle=r.c;X.globalAlpha=.65;X.fillRect(rx,10,38*r.v/100,6);X.globalAlpha=1;X.fillStyle='rgba(168,174,200,.4)';X.font=fS(7);X.textAlign='right';X.fillText(r.l,rx-2,17);}
+  X.fillStyle='rgba(175,175,145,.45)';X.font=fS(8);X.textAlign='center';X.fillText('DOCS:'+gs.collected.size+'  KILLS:'+gs.kills,VW/2,13);
+  // Bottom
+  X.fillStyle='rgba(0,0,0,.65)';X.fillRect(0,VH-20,VW,20);
+  const ne=nearEnt();
+  if(ne){const lbl={terminal:'READ TERMINAL',picture:'EXAMINE',cocoon:'EXAMINE',locker:'OPEN',weapon_pickup:'EQUIP WEAPON',npc:'SPEAK',doc:'COLLECT'};X.fillStyle='rgba(200,220,80,.82)';X.font=fS(8);X.textAlign='center';X.fillText('[E] — '+(lbl[ne.type]||'INTERACT')+': '+(ne.name||'').toUpperCase(),VW/2,VH-6);}
+  else{X.fillStyle='rgba(115,128,162,.35)';X.font=fS(8);X.textAlign='center';X.fillText('[WASD] MOVE  [F] MELEE  [Q] SHOOT  [3/4] SWAP WEAPON  [E] INTERACT  [J] JOURNAL  [TAB] MAP',VW/2,VH-6);}
+}
+
+// ── EXAMINE SCREEN (Terminal/Picture/COCOON) ─────────────
+function rExamine(){
+  const e=gs.examining;if(!e)return;
+  X.fillStyle='#010103';X.fillRect(0,0,VW,VH);
+  const isTrm=e.isTerminal,isCoc=e.isCocoon;
+  // Background
+  if(isTrm){
+    // CRT terminal look — green phosphor
+    X.fillStyle='#000e02';X.fillRect(20,20,VW-40,VH-40);
+    X.strokeStyle='rgba(0,200,80,.4)';X.lineWidth=1;X.strokeRect(20,20,VW-40,VH-40);
+    // Scanlines on terminal
+    for(let sy=20;sy<VH-20;sy+=3){X.fillStyle='rgba(0,0,0,.18)';X.fillRect(20,sy,VW-40,1);}
+    // Screen glow
+    const sg=X.createRadialGradient(VW/2,VH/2,40,VW/2,VH/2,300);sg.addColorStop(0,'rgba(0,255,80,.04)');sg.addColorStop(1,'rgba(0,0,0,0)');X.fillStyle=sg;X.fillRect(20,20,VW-40,VH-40);
+  } else if(isCoc){
+    X.fillStyle='#0c0003';X.fillRect(20,20,VW-40,VH-40);
+    X.strokeStyle='rgba(200,40,0,.4)';X.lineWidth=1;X.strokeRect(20,20,VW-40,VH-40);
+    for(let sy=20;sy<VH-20;sy+=3){X.fillStyle='rgba(0,0,0,.15)';X.fillRect(20,sy,VW-40,1);}
+  } else {
+    X.fillStyle='#06040a';X.fillRect(20,20,VW-40,VH-40);
+    X.strokeStyle='rgba(180,140,60,.35)';X.lineWidth=1;X.strokeRect(20,20,VW-40,VH-40);
+  }
+  // Header
+  const hcol=isTrm?'#00cc44':isCoc?'#cc3300':'#cc9933';
+  X.fillStyle=hcol;X.font=`bold ${fS(11)}`;X.textAlign='left';X.fillText(e.title,34,44);
+  // Divider
+  X.strokeStyle=hcol+'88';X.lineWidth=.5;X.beginPath();X.moveTo(34,50);X.lineTo(VW-34,50);X.stroke();
+  // Content
+  const textCol=isTrm?'#00ee55':isCoc?'#ff8866':'#ddcc88';
+  X.fillStyle=textCol;X.font=`${fS(11)}`;X.textAlign='left';
+  const sc=gs.examScroll;
+  let ty=64-sc;
+  if(e.lines){
+    // Terminal line display
+    const mono='monospace';
+    for(const line of e.lines){
+      if(ty>44&&ty<VH-30){
+        const isHead=line.startsWith('═')||line.startsWith('>>');
+        X.fillStyle=isHead?'#88ffaa':line.startsWith('[')&&!isTrm?'#ffaa44':line.startsWith('VAYNE:')?'#ff88aa':textCol;
+        X.font=isHead?`bold ${fS(10)}`:`${fS(10)}`;
+        X.fillText(line,34,ty);
+      }
+      ty+=15;
+    }
+  } else if(e.desc){
+    // Picture/description
+    const words=e.desc.split(' ');let l='';let dy=ty;
+    for(const w of words){
+      const test=l?l+' '+w:w;
+      if(X.measureText(test).width>VW-80&&l){
+        if(dy>44&&dy<VH-30)X.fillText(l,34,dy);l=w;dy+=17;
+      } else l=test;
+    }
+    if(l&&dy>44&&dy<VH-30)X.fillText(l,34,dy);
+  }
+  // Scroll hints
+  const totalH=e.lines?e.lines.length*15:300;
+  if(totalH>VH-80){
+    X.fillStyle='rgba(150,180,150,.4)';X.font=fS(8);X.textAlign='center';X.fillText('↑↓ SCROLL  ·  [E] / TAP CLOSE',VW/2,VH-28);}
+  else{X.fillStyle='rgba(150,180,150,.4)';X.font=fS(8);X.textAlign='center';X.fillText('[E] / TAP TO CLOSE',VW/2,VH-28);}
+  // Cursor blink for terminals
+  if(isTrm&&Math.sin(gs.time*.18)>0){X.fillStyle='#00ff55';X.fillRect(34,ty<VH-45?ty:VH-45,8,12);}
+}
+
+// ── DIALOGUE ─────────────────────────────────────────────
+function rDialogue(){
+  const d=gs.dialogue,line=d.lines[d.idx],bh=140,by=VH-bh;
+  X.fillStyle='rgba(2,4,16,.97)';X.fillRect(0,by,VW,bh);X.strokeStyle='rgba(50,90,200,.42)';X.lineWidth=1;X.strokeRect(0,by,VW,bh);
+  X.fillStyle='rgba(14,22,55,.82)';X.fillRect(8,by+8,60,60);X.fillStyle=d.npc.col||'#2244cc';X.fillRect(10,by+10,56,56);
+  X.fillStyle='rgba(255,255,255,.88)';X.font='bold 16px Courier New';X.textAlign='center';X.fillText(d.npc.port||'?',38,by+45);
+  X.fillStyle=d.npc.col||'#2244ff';X.font=fS(10);X.textAlign='left';X.fillText((line.sp||d.npc.name).toUpperCase(),80,by+22);
+  X.fillStyle='#b8c8e8';X.font=fS(11);wrapText(line.t,80,by+40,VW-100,17);
+  X.fillStyle='rgba(90,135,190,.4)';X.font=fS(8);X.textAlign='right';X.fillText((d.idx+1)+'/'+d.lines.length,VW-8,by+bh-7);
+  if(Math.sin(gs.time*.14)>0){X.fillStyle='rgba(140,190,90,.65)';X.textAlign='center';X.font=fS(8);X.fillText('[E]/TAP CONTINUE',VW/2,by+bh-7);}
+}
+
+// ── JOURNAL ──────────────────────────────────────────────
+function rJournal(){
+  X.fillStyle='#020308';X.fillRect(0,0,VW,VH);X.fillStyle='rgba(20,30,65,.85)';X.fillRect(0,0,VW,40);
+  X.fillStyle='#4870c8';X.font=fS(11);X.textAlign='left';X.fillText('◈  FIELD JOURNAL — AGENT MARIS',14,25);
+  X.fillStyle='rgba(70,90,150,.45)';X.font=fS(8);X.textAlign='right';X.fillText('[J] CLOSE  [↑↓] SCROLL',VW-8,25);
+  if(gs.journal.length===0){X.fillStyle='rgba(70,90,140,.45)';X.font=fS(11);X.textAlign='center';X.fillText('No documents secured yet.',VW/2,VH/2);return;}
+  const tc={mission:'#2244ff',lore:'#226633',lead:'#aa9922',covenant:'#992222',facility:'#553388',vayne:'#cc3300',news:'#334455',location:'#224466'};
+  let y=48-gs.jScroll;
+  for(const doc of gs.journal){
+    const rh=115;if(y+rh>40&&y<VH){
+      X.fillStyle='rgba(14,18,42,.65)';X.fillRect(12,y,VW-24,rh-5);X.strokeStyle='rgba(28,50,105,.32)';X.lineWidth=.5;X.strokeRect(12,y,VW-24,rh-5);
+      const col2=tc[doc.tag]||'#334455';X.fillStyle=col2;X.fillRect(12,y,56,15);
+      X.fillStyle='rgba(255,255,255,.8)';X.font=fS(7);X.textAlign='left';X.fillText((doc.tag||'note').toUpperCase(),18,y+10);
+      X.fillStyle='#c4d0f0';X.font=fS(10);X.fillText(doc.title,74,y+11);
+      X.fillStyle='rgba(80,100,152,.45)';X.font=fS(7);X.textAlign='right';X.fillText(doc.zone,VW-16,y+11);
+      X.fillStyle='#6878a8';X.font=fS(9);X.textAlign='left';
+      const ws=doc.body.replace(/\n/g,' ').split(' ');let bl='',by2=y+26,lc=0;
+      for(const w of ws){const tt=bl?bl+' '+w:w;if(X.measureText(tt).width>VW-46&&bl){if(lc<4){X.fillText(bl,20,by2);by2+=13;lc++;}bl=w;}else bl=tt;if(lc>=4)break;}
+      if(lc<4&&bl)X.fillText(bl+(doc.body.length>200?'…':''),20,by2);
+    }
+    y+=rh;
+  }
+  X.fillStyle='rgba(60,80,140,.5)';X.fillRect(0,VH-20,VW,20);X.fillStyle='rgba(115,140,200,.5)';X.font=fS(7);X.textAlign='center';X.fillText(gs.journal.length+' documents  ·  arrow keys to scroll',VW/2,VH-6);
+}
+
+// ── WORLD MAP ────────────────────────────────────────────
+function rWorldMap(){
+  X.fillStyle='#010208';X.fillRect(0,0,VW,VH);
+  if(OPT.scanlines)for(let y=0;y<VH;y+=3){X.fillStyle='rgba(0,0,0,.07)';X.fillRect(0,y,VW,1);}
+  X.strokeStyle='rgba(12,22,55,.28)';X.lineWidth=.5;for(let x=0;x<VW;x+=55){X.beginPath();X.moveTo(x,0);X.lineTo(x,VH);X.stroke();}for(let y=0;y<VH;y+=55){X.beginPath();X.moveTo(0,y);X.lineTo(VW,y);X.stroke();}
+  X.fillStyle='rgba(14,24,60,.85)';X.fillRect(0,0,VW,40);X.fillStyle='#3860b8';X.font=fS(11);X.textAlign='left';X.fillText('◈  OPERATIONAL MAP — 2025',14,25);X.fillStyle='rgba(60,85,145,.42)';X.font=fS(8);X.textAlign='right';X.fillText('[TAB] CLOSE',VW-8,25);
+  const nodes=[
+    {x:360,y:150,n:'Bureau 9 HQ',s:'Lausanne, CH',z:0,c:'#2244ff'},
+    {x:360,y:215,n:'Lausanne City',s:'Streets',z:1,c:'#3355aa'},
+    {x:190,y:310,n:'Varenholm',s:'Norway',z:2,c:'#186830'},
+    {x:530,y:310,n:'CHRYSALIS-DEEP',s:'Alpine',z:3,c:'#cc2200'},
+    {x:610,y:150,n:'VENN Tower',s:'Singapore',z:4,c:'#ccaa22'},
+    {x:190,y:390,n:'Meridian Clinic 7',s:'Nigeria',z:5,c:'#338822'},
+    {x:530,y:390,n:'ANIMUS Core',s:'Level B4 — Final',z:6,c:'#ff0055'},
+  ];
+  X.setLineDash([5,5]);X.strokeStyle='rgba(48,68,140,.2)';X.lineWidth=1;
+  for(const[a,b]of[[0,1],[1,2],[1,3],[1,4],[2,3],[2,5],[3,6],[4,6],[5,6]]){X.beginPath();X.moveTo(nodes[a].x,nodes[a].y);X.lineTo(nodes[b].x,nodes[b].y);X.stroke();}
+  X.setLineDash([]);
+  for(const nd of nodes){
+    const cur=nd.z===gs.zone,r=cur?18:12;
+    if(cur){X.fillStyle=nd.c+'18';X.beginPath();X.arc(nd.x,nd.y,r+12,0,Math.PI*2);X.fill();}
+    X.fillStyle=nd.c+'90';X.beginPath();X.arc(nd.x,nd.y,r,0,Math.PI*2);X.fill();X.strokeStyle=nd.c;X.lineWidth=1;X.stroke();
+    if(cur){X.fillStyle='#fff';X.font=fS(7);X.textAlign='center';X.fillText('YOU',nd.x,nd.y+3);}
+    X.fillStyle='#b0c0de';X.font=fS(10);X.textAlign='center';X.fillText(nd.n,nd.x,nd.y+r+15);X.fillStyle='rgba(90,105,142,.52)';X.font=fS(8);X.fillText(nd.s,nd.x,nd.y+r+27);
+  }
+  X.fillStyle='rgba(6,10,30,.82)';X.fillRect(8,VH-72,290,58);X.strokeStyle='rgba(35,55,130,.28)';X.lineWidth=.5;X.strokeRect(8,VH-72,290,58);
+  X.fillStyle='rgba(44,65,132,.4)';X.font=fS(8);X.textAlign='left';X.fillText('FACTION STATUS:',16,VH-54);
+  const fl=[{l:'Bureau 9',v:gs.rep.b9,c:'#2244ff'},{l:'Drevkov',v:gs.rep.drevkov,c:'#22aa44'},{l:'Covenant',v:gs.rep.covenant,c:'#992222'},{l:'VENN',v:gs.rep.venn,c:'#aaaa22'}];
+  for(let i=0;i<fl.length;i++){const r=fl[i],lx=16+(i%2)*140,ly=VH-38+Math.floor(i/2)*18;X.fillStyle=r.c;X.fillRect(lx,ly-8,r.v*.88,7);X.fillStyle='rgba(152,168,208,.42)';X.font=fS(8);X.fillText(r.l+': '+r.v,lx,ly);}
+}
+
+// ── GAME OVER ────────────────────────────────────────────
+function rGameOver(){
+  X.fillStyle='#030000';X.fillRect(0,0,VW,VH);if(OPT.scanlines)for(let y=0;y<VH;y+=3){X.fillStyle='rgba(0,0,0,.09)';X.fillRect(0,y,VW,1);}
+  X.strokeStyle='rgba(80,0,0,.2)';X.lineWidth=.5;for(let x=0;x<VW;x+=40){X.beginPath();X.moveTo(x,0);X.lineTo(x,VH);X.stroke();}for(let y=0;y<VH;y+=40){X.beginPath();X.moveTo(0,y);X.lineTo(VW,y);X.stroke();}
+  const p=.28+Math.sin(gs.dt*.04)*.15,vg=X.createRadialGradient(VW/2,VH/2,55,VW/2,VH/2,VW*.72);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,`rgba(130,0,0,${p})`);X.fillStyle=vg;X.fillRect(0,0,VW,VH);
+  const a=Math.min(1,gs.dt/45);X.globalAlpha=a;
+  X.fillStyle='#bb1e00';X.font='bold 50px Courier New';X.textAlign='center';X.fillText('AGENT DOWN',VW/2,210);
+  X.fillStyle='rgba(170,55,35,.82)';X.font=fS(12);X.fillText('A  C H R Y S A L I S  A F F A I R',VW/2,248);
+  X.fillStyle='rgba(150,70,52,.65)';X.font=fS(10);X.fillText('The Lethe Covenant continues.',VW/2,288);X.fillText('ANIMUS remains active. The passengers are still running.',VW/2,308);X.fillText('3,847 minds in a server nobody can find.',VW/2,328);
+  X.fillStyle='rgba(110,38,18,.55)';X.font=fS(9);X.fillText('ZONE: '+ZT[gs.zone].nm+'   DOCS: '+gs.collected.size+'   KILLS: '+gs.kills,VW/2,364);
+  if(gs.dt>65){const bl=Math.sin(gs.dt*.1)>0;X.globalAlpha=bl?.88:.35;X.fillStyle='#ff4422';X.font=fS(12);X.fillText('[ ENTER / TAP TO CONTINUE ]',VW/2,425);}
+  X.globalAlpha=1;X.fillStyle='rgba(75,18,8,.45)';X.font=fS(8);X.textAlign='center';X.fillText('CHRYSALIS CORPORATION WAS DISSOLVED IN 2024.  THE ANIMUS NETWORK WAS NOT FOUND.',VW/2,VH-10);
+}
+
+// ── OPTIONS ──────────────────────────────────────────────
+function rOptions(){
+  X.fillStyle='#010206';X.fillRect(0,0,VW,VH);X.strokeStyle='rgba(12,20,55,.2)';X.lineWidth=.5;for(let x=0;x<VW;x+=48){X.beginPath();X.moveTo(x,0);X.lineTo(x,VH);X.stroke();}for(let y=0;y<VH;y+=48){X.beginPath();X.moveTo(0,y);X.lineTo(VW,y);X.stroke();}
+  if(OPT.scanlines)for(let y=0;y<VH;y+=3){X.fillStyle='rgba(0,0,0,.07)';X.fillRect(0,y,VW,1);}
+  X.fillStyle='rgba(12,20,56,.88)';X.fillRect(0,0,VW,50);X.strokeStyle='rgba(44,74,195,.25)';X.lineWidth=.5;X.beginPath();X.moveTo(0,50);X.lineTo(VW,50);X.stroke();
+  X.fillStyle='#5575cc';X.font='bold '+fS(15);X.textAlign='left';X.fillText('◈  OPTIONS',20,33);X.fillStyle='rgba(70,96,160,.48)';X.font=fS(9);X.textAlign='right';X.fillText('↑↓ NAV  ◄► CHANGE  ESC CLOSE',VW-16,33);
+  const sY=62,rH=44,pX=65,pW=VW-130;
+  for(let i=0;i<ODEFS.length;i++){
+    const it=ODEFS[i],iy=sY+i*rH,foc=gs.optFocused===i;
+    X.fillStyle=foc?'rgba(35,58,150,.32)':'rgba(10,14,34,.5)';X.fillRect(pX-10,iy-2,pW+20,rH-5);
+    if(foc){X.strokeStyle='rgba(70,115,248,.35)';X.lineWidth=.5;X.strokeRect(pX-10,iy-2,pW+20,rH-5);}
+    X.fillStyle=it.t==='action'?'rgba(140,195,90,.82)':(foc?'#c8d4f8':'rgba(148,164,202,.62)');X.font=(foc?'bold ':'')+fS(12);X.textAlign='left';X.fillText(it.l,pX+8,iy+22);
+    if(it.t==='toggle'){const on=OPT[it.k],bx=pX+pW-72,by2=iy+9;X.fillStyle=on?'rgba(35,150,72,.22)':'rgba(25,25,46,.5)';X.fillRect(bx,by2,62,23);X.strokeStyle=on?'rgba(55,188,92,.45)':'rgba(52,62,115,.35)';X.lineWidth=.5;X.strokeRect(bx,by2,62,23);X.fillStyle=on?'#38c458':'rgba(110,120,152,.52)';X.font=fS(10);X.textAlign='center';X.fillText(on?'ON':'OFF',bx+31,by2+15);}
+    if(it.t==='range'){const val=OPT[it.k],pct=(val-it.min)/(it.max-it.min),bx=pX+pW-188,bw=170,bh=8,by2=iy+15;X.fillStyle='rgba(26,36,85,.58)';X.fillRect(bx,by2,bw,bh);X.fillStyle=foc?'rgba(72,115,248,.68)':'rgba(55,84,190,.48)';X.fillRect(bx,by2,bw*pct,bh);X.strokeStyle='rgba(44,70,155,.3)';X.lineWidth=.5;X.strokeRect(bx,by2,bw,bh);X.fillStyle=foc?'#88aaff':'rgba(110,140,215,.68)';X.beginPath();X.arc(bx+bw*pct,by2+bh/2,5,0,Math.PI*2);X.fill();X.fillStyle='rgba(148,168,215,.68)';X.font=fS(9);X.textAlign='left';X.fillText(it.fmt(val),bx+bw+8,by2+bh);}
+    if(it.t==='cycle'){const val=OPT[it.k],li=it.vs.indexOf(val),lbl=it.ls[li]??'?',bx=pX+pW-168;if(foc){X.fillStyle='rgba(52,78,168,.25)';X.fillRect(bx-4,iy+7,165,27);X.fillStyle='rgba(92,122,195,.52)';X.font=fS(9);X.textAlign='left';X.fillText('◄',bx+2,iy+24);X.textAlign='right';X.fillText('►',bx+160,iy+24);}X.fillStyle=foc?'#c0d2f8':'rgba(130,148,192,.62)';X.font=(foc?'bold ':'')+fS(11);X.textAlign='center';X.fillText(lbl,bx+82,iy+24);}
+  }
+  X.fillStyle='rgba(0,0,0,.65)';X.fillRect(0,VH-26,VW,26);X.fillStyle='rgba(90,112,172,.42)';X.font=fS(8);X.textAlign='center';X.fillText('TAP LEFT/RIGHT SIDE OF ROW TO ADJUST  ·  ESC TO CLOSE',VW/2,VH-9);
+}
+
+// ── TITLE ────────────────────────────────────────────────
+function rTitle(){
+  X.fillStyle='#010205';X.fillRect(0,0,VW,VH);
+  if(OPT.scanlines)for(let y=0;y<VH;y+=4){X.fillStyle='rgba(0,0,0,.27)';X.fillRect(0,y,VW,1);}
+  X.strokeStyle='rgba(14,25,68,.25)';X.lineWidth=.5;for(let x=0;x<VW;x+=38){X.beginPath();X.moveTo(x,0);X.lineTo(x,VH);X.stroke();}for(let y=0;y<VH;y+=38){X.beginPath();X.moveTo(0,y);X.lineTo(VW,y);X.stroke();}
+  const t=gs.titleTimer,lx=VW/2,ly=148;
+  for(let i=0;i<6;i++){const a=(i/6)*Math.PI*2+t*.005,r=44+Math.sin(t*.022)*3;X.strokeStyle=`rgba(35,55,175,${.25+Math.sin(t*.03+i)*.08})`;X.lineWidth=.8;X.beginPath();X.ellipse(lx,ly,r,r*.55,a,0,Math.PI*2);X.stroke();}
+  X.fillStyle='rgba(55,95,252,.65)';X.beginPath();X.arc(lx,ly,6,0,Math.PI*2);X.fill();
+  for(let i=0;i<4;i++){const a=(i/4)*Math.PI*2+t*.008,r=44+Math.sin(t*.022)*3;X.fillStyle='rgba(55,95,252,.42)';X.beginPath();X.arc(lx+Math.cos(a)*r,ly+Math.sin(a)*r*.55,3,0,Math.PI*2);X.fill();}
+  const ta=gs.titlePhase===0?Math.min(1,t/40):1;X.globalAlpha=ta;
+  X.fillStyle='#d5e0f5';X.font='bold 44px Courier New';X.textAlign='center';X.fillText('THE THINNING',VW/2,252);
+  X.fillStyle='rgba(68,92,170,.82)';X.font=fS(12);X.fillText('A  C H R Y S A L I S  A F F A I R',VW/2,280);
+  X.fillStyle='rgba(100,122,168,.52)';X.font=fS(10);
+  X.fillText('7 zones  ·  Weapons, terminals, photographs, COCOON machines',VW/2,308);
+  X.fillText('[F] MELEE  [Q] SHOOT  [E] INTERACT / READ / EXAMINE  [3/4] SWAP WEAPON',VW/2,327);
+  X.fillText('TRM = Terminal  ·  PIC = Photograph  ·  ⚙ = COCOON  ·  WPN = Weapon',VW/2,346);
+  if(gs.titlePhase===1){const bl=Math.sin(t*.12)>0;X.globalAlpha=bl?.9:.38;X.fillStyle='#4868f5';X.font=fS(13);X.fillText('[ PRESS ENTER / TAP TO BEGIN ]',VW/2,408);X.globalAlpha=.52;X.fillStyle='rgba(90,110,162,.68)';X.font=fS(9);X.fillText('[ O ] OPTIONS',VW/2,434);}
+  X.globalAlpha=1;X.fillStyle='rgba(48,58,90,.48)';X.font=fS(8);X.textAlign='center';X.fillText('CHRYSALIS CORPORATION WAS DISSOLVED IN 2024.  THE ANIMUS NETWORK WAS NOT FOUND.',VW/2,VH-10);
+}
+
+// ── LOOP ─────────────────────────────────────────────────
+function loop(){update();render();requestAnimationFrame(loop);}
+initTouch();requestAnimationFrame(loop);
+</script>
+</body>
+</html>

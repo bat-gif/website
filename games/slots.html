@@ -1,0 +1,522 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Mini Slot Machine</title>
+  <meta name="description" content="A small, accessible, single-file HTML slot machine with animations, sounds, balance, and simple payouts." />
+  <style>
+    :root{
+      --bg:#07102a;
+      --card:#0b1530;
+      --accent:#8b5cf6;
+      --muted:#94a3b8;
+      --glass: rgba(255,255,255,0.03);
+      --win:#16a34a;
+      --lose:#ef4444;
+      --maxw:880px;
+      --radius:14px;
+    }
+    [data-theme="light"]{
+      --bg:#f7fbff;
+      --card:#ffffff;
+      --accent:#6d28d9;
+      --muted:#475569;
+      --glass: rgba(2,6,23,0.03);
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial;background:
+      radial-gradient(600px 300px at 10% 10%, rgba(139,92,246,0.08), transparent),
+      linear-gradient(180deg,var(--bg), #021022);color:#e6eef8;-webkit-font-smoothing:antialiased}
+    [data-theme="light"] body{color:#07203a}
+
+    .wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:36px}
+    .machine{
+      width:100%;max-width:var(--maxw);display:grid;grid-template-columns:1fr 320px;gap:22px;
+    }
+    @media (max-width:980px){ .machine{grid-template-columns:1fr; } }
+
+    .panel{
+      background:linear-gradient(180deg,var(--card), rgba(255,255,255,0.02));
+      border-radius:var(--radius);padding:18px;border:1px solid rgba(255,255,255,0.03);
+      box-shadow:0 10px 30px rgba(2,6,23,0.6);
+    }
+
+    .header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+    .brand{display:flex;align-items:center;gap:12px}
+    .logo{width:48px;height:48px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(135deg,var(--accent),#06b6d4);font-weight:800;color:white}
+    .title{font-size:18px;font-weight:700}
+    .muted{color:var(--muted);font-size:13px}
+
+    /* Reels */
+    .playfield{display:flex;gap:12px;justify-content:center;align-items:center;padding:12px 6px}
+    .reel{
+      width:120px;height:160px;border-radius:12px;background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);
+      overflow:hidden;border:1px solid rgba(255,255,255,0.04);display:grid;place-items:center;position:relative;
+      box-shadow:inset 0 -6px 30px rgba(0,0,0,0.3);
+      -webkit-user-select:none;user-select:none;
+    }
+    .reel .strip{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;transition:transform 300ms cubic-bezier(.22,.9,.3,1)}
+    .symbol{
+      width:100%;height:53px;display:flex;align-items:center;justify-content:center;font-size:30px;
+      border-bottom:1px solid rgba(255,255,255,0.02);color:inherit;
+    }
+
+    /* window highlight */
+    .window{
+      position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);height:54px;
+      pointer-events:none;border-radius:8px;box-shadow:0 0 0 2px rgba(255,255,255,0.02) inset;
+      border:1px solid rgba(255,255,255,0.03)
+    }
+
+    /* Controls */
+    .controls{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+    .row{display:flex;gap:8px;align-items:center}
+    .btn{
+      padding:10px 14px;border-radius:10px;border:0;background:linear-gradient(90deg,var(--accent),#06b6d4);
+      color:white;font-weight:700;cursor:pointer;
+    }
+    .btn.secondary{background:transparent;border:1px solid rgba(255,255,255,0.05);color:inherit}
+    .bet-select{display:flex;gap:8px}
+    .bet-select button{padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit;cursor:pointer}
+
+    .info{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+    .meter{background:var(--glass);padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.03)}
+    .message{padding:8px;border-radius:8px;font-weight:700}
+
+    /* Win animation */
+    .flash{animation:flash 900ms ease-in-out}
+    @keyframes flash{
+      0%{box-shadow:0 0 0 0 rgba(255,255,255,0)}
+      50%{box-shadow:0 0 60px 18px rgba(139,92,246,0.08)}
+      100%{box-shadow:0 0 0 0 rgba(255,255,255,0)}
+    }
+
+    /* Sidebar */
+    .sidebar{display:flex;flex-direction:column;gap:12px}
+    .paytable{display:grid;gap:8px}
+    .pay{display:flex;justify-content:space-between;align-items:center;padding:8px;border-radius:8px;background:rgba(255,255,255,0.02);font-size:14px}
+    .small{font-size:13px;color:var(--muted)}
+
+    /* accessibility focus */
+    button:focus{outline:3px solid rgba(139,92,246,0.18);outline-offset:2px}
+    @media (prefers-reduced-motion: reduce){
+      .reel .strip{transition:none}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="machine">
+      <section class="panel" aria-labelledby="slot-title">
+        <div class="header">
+          <div class="brand">
+            <div class="logo" aria-hidden="true">BG</div>
+            <div>
+              <div class="title" id="slot-title">Mini Slot Machine</div>
+              <div class="muted">3 reels • 1 payline (center) • keyboard: Space / Enter</div>
+            </div>
+          </div>
+
+          <div class="info" aria-live="polite" aria-atomic="true">
+            <div class="meter" id="balance" role="status">Credits: 1000</div>
+            <div class="meter" id="betDisplay">Bet: 1</div>
+          </div>
+        </div>
+
+        <div class="playfield" role="application" aria-label="Slot reels">
+          <div class="reel" id="reel0" aria-hidden="false">
+            <div class="strip" aria-hidden="true"></div>
+            <div class="window" aria-hidden="true"></div>
+          </div>
+          <div class="reel" id="reel1">
+            <div class="strip"></div>
+            <div class="window" aria-hidden="true"></div>
+          </div>
+          <div class="reel" id="reel2">
+            <div class="strip"></div>
+            <div class="window" aria-hidden="true"></div>
+          </div>
+        </div>
+
+        <div class="controls">
+          <div class="row">
+            <div style="flex:1" class="small">Quick controls</div>
+            <button id="spinBtn" class="btn" aria-label="Spin (Space)">Spin</button>
+            <button id="maxBtn" class="btn secondary" aria-label="Max bet">Max</button>
+          </div>
+
+          <div class="row">
+            <div class="small">Bet</div>
+            <div class="bet-select" role="radiogroup" aria-label="Bet amount">
+              <button class="betOpt" data-bet="1" aria-checked="true" role="radio">1</button>
+              <button class="betOpt" data-bet="5" aria-checked="false" role="radio">5</button>
+              <button class="betOpt" data-bet="10" aria-checked="false" role="radio">10</button>
+              <button class="betOpt" data-bet="25" aria-checked="false" role="radio">25</button>
+            </div>
+            <div style="flex:1"></div>
+            <button id="autoBtn" class="btn secondary" aria-pressed="false">Auto</button>
+            <button id="resetBtn" class="btn secondary">Reset</button>
+          </div>
+
+          <div class="row">
+            <div id="message" class="message" style="background:transparent;color:var(--muted)">Ready</div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel sidebar" aria-labelledby="paytable-title">
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div id="paytable-title" class="title">Paytable</div>
+            <div class="muted small">Center line wins</div>
+          </div>
+
+          <div class="paytable" style="margin-top:10px">
+            <!-- dynamically matched to symbols in script -->
+          </div>
+
+          <div style="margin-top:12px">
+            <div class="small">Rules</div>
+            <div class="small muted" style="margin-top:6px">Spin costs your bet. Matching three symbols on the middle row pays the multiplier × bet. Two-in-a-row pays half (rounded down).</div>
+          </div>
+
+          <div style="margin-top:12px">
+            <div class="small">Controls</div>
+            <ul class="small muted">
+              <li>Space / Enter — Spin</li>
+              <li>Auto toggles automatic spins</li>
+              <li>Reset restores starting credits</li>
+            </ul>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    // Slot machine single-file implementation
+    (function(){
+      // Symbols with emoji, weight for randomness, and payout multiplier
+      const SYMBOLS = [
+        {id:'seven', label:'7️⃣', weight:3, multiplier:50, title:'Seven'},
+        {id:'diamond', label:'💎', weight:5, multiplier:20, title:'Diamond'},
+        {id:'star', label:'⭐', weight:10, multiplier:8, title:'Star'},
+        {id:'bell', label:'🔔', weight:15, multiplier:5, title:'Bell'},
+        {id:'lemon', label:'🍋', weight:25, multiplier:2, title:'Lemon'},
+        {id:'cherry', label:'🍒', weight:30, multiplier:1.5, title:'Cherry'}
+      ];
+
+      // Build weighted array for quick random selection
+      const weightedPool = [];
+      SYMBOLS.forEach(sym => {
+        for (let i=0;i<sym.weight;i++) weightedPool.push(sym);
+      });
+
+      // Elements
+      const reels = [document.getElementById('reel0'), document.getElementById('reel1'), document.getElementById('reel2')];
+      const strips = reels.map(r => r.querySelector('.strip'));
+      const spinBtn = document.getElementById('spinBtn');
+      const autoBtn = document.getElementById('autoBtn');
+      const resetBtn = document.getElementById('resetBtn');
+      const maxBtn = document.getElementById('maxBtn');
+      const betOpts = Array.from(document.querySelectorAll('.betOpt'));
+      const balanceEl = document.getElementById('balance');
+      const betDisplay = document.getElementById('betDisplay');
+      const messageEl = document.getElementById('message');
+      const paytableEl = document.querySelector('.paytable');
+
+      // Game state
+      let balance = Number(localStorage.getItem('slot_balance') ?? 1000);
+      let starting = 1000;
+      let bet = Number(localStorage.getItem('slot_bet') ?? 1);
+      let isSpinning = false;
+      let autoInterval = null;
+
+      // Audio: small beeps using Web Audio API
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      let audioCtx = null;
+      function beep(freq=440, duration=0.06, type='sine', gain=0.06){
+        if(!AudioCtx) return;
+        if (!audioCtx) audioCtx = new AudioCtx();
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.type = type;
+        o.frequency.value = freq;
+        g.gain.value = gain;
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start();
+        o.stop(audioCtx.currentTime + duration);
+      }
+
+      // update UI
+      function updateUI(){
+        balanceEl.textContent = `Credits: ${Math.max(0, Math.floor(balance))}`;
+        betDisplay.textContent = `Bet: ${bet}`;
+        betOpts.forEach(b => b.setAttribute('aria-checked', Number(b.dataset.bet)===bet ? 'true' : 'false'));
+        localStorage.setItem('slot_balance', Math.floor(balance));
+        localStorage.setItem('slot_bet', bet);
+        spinBtn.disabled = isSpinning || balance < bet;
+      }
+
+      // Populate paytable
+      function renderPaytable(){
+        paytableEl.innerHTML = '';
+        SYMBOLS.slice().sort((a,b)=>b.multiplier-a.multiplier).forEach(sym => {
+          const row = document.createElement('div');
+          row.className = 'pay';
+          row.innerHTML = `<div style="display:flex;gap:8px;align-items:center"><div style="font-size:20px">${sym.label}</div><div>${sym.title}</div></div><div style="font-weight:700">${sym.multiplier}×</div>`;
+          paytableEl.appendChild(row);
+        });
+      }
+
+      // helper: choose random symbol from weighted pool
+      function randomSymbol(){
+        return weightedPool[Math.floor(Math.random()*weightedPool.length)];
+      }
+
+      // spin animation logic per reel:
+      // quickly cycle through symbols then slow and land on target
+      function spinOnce(){
+        if (isSpinning) return;
+        if (balance < bet) {
+          showMessage('Insufficient credits', 'lose');
+          return;
+        }
+        isSpinning = true;
+        spinBtn.disabled = true;
+        messageEl.textContent = 'Spinning…';
+        messageEl.style.color = '';
+        // deduct bet
+        balance -= bet;
+        updateUI();
+        // choose outcomes for each reel
+        const results = [randomSymbol(), randomSymbol(), randomSymbol()];
+        // set durations and start rapid cycling
+        const durations = [900 + Math.random()*300, 1400 + Math.random()*600, 1900 + Math.random()*800]; // ms
+        const start = performance.now();
+
+        // Build initial strips (repeating pool for visual)
+        strips.forEach((strip, idx) => {
+          strip.innerHTML = '';
+          // create a long list of symbols to scroll through visually
+          for (let i=0;i<30;i++){
+            const s = weightedPool[(Math.floor(Math.random()*weightedPool.length))];
+            const div = document.createElement('div');
+            div.className = 'symbol';
+            div.textContent = s.label;
+            strip.appendChild(div);
+          }
+          // insert the final three symbols at the end so we can land precisely
+          // We'll put [a,b,c] so the center (middle) ends up with results[idx]
+          const tail1 = document.createElement('div'); tail1.className='symbol'; tail1.textContent = randomSymbol().label;
+          const tail2 = document.createElement('div'); tail2.className='symbol'; tail2.textContent = results[idx].label; // center display
+          const tail3 = document.createElement('div'); tail3.className='symbol'; tail3.textContent = randomSymbol().label;
+          strip.appendChild(tail1); strip.appendChild(tail2); strip.appendChild(tail3);
+        });
+
+        // sound tick interval
+        let lastTick = 0;
+
+        // animation frame loop
+        function animate(now){
+          const elapsed = now - start;
+          let allStopped = true;
+          strips.forEach((strip, idx) => {
+            const dur = durations[idx];
+            if (elapsed < dur){
+              allStopped = false;
+              // compute progress [0..1], ease out
+              const t = elapsed / dur;
+              const ease = 1 - Math.pow(1 - t, 3);
+              // total scroll height: height of each symbol * (number of children - centerIndex)
+              const symbolHeight = 53; // px (matching CSS)
+              // offset to move: symbolHeight * (randomLarge + ease * extra)
+              // We'll scroll the whole strip downwards so that the final center aligns with middle window.
+              const totalSymbols = strip.children.length;
+              // target index for center is totalSymbols - 2 (the tail2 we inserted)
+              const targetIndex = totalSymbols - 2;
+              const offset = symbolHeight * (targetIndex - ease * (targetIndex - 3));
+              strip.style.transform = `translateY(-${offset}px)`;
+              // tick sound on intervals
+              if (now - lastTick > 90){
+                beep(800 - idx*80, 0.04, 'sine', 0.03);
+                lastTick = now;
+              }
+            } else {
+              // ensure final alignment exactly at target
+              const symbolHeight = 53;
+              const totalSymbols = strip.children.length;
+              const targetIndex = totalSymbols - 2;
+              const offset = symbolHeight * (targetIndex - 0);
+              strip.style.transform = `translateY(-${offset}px)`;
+            }
+          });
+
+          if (!allStopped){
+            requestAnimationFrame(animate);
+          } else {
+            // small delay to allow last sound then evaluate
+            setTimeout(()=> {
+              isSpinning = false;
+              evaluateSpin(results);
+              updateUI();
+              spinBtn.disabled = false;
+            }, 120);
+          }
+        }
+        requestAnimationFrame(animate);
+      }
+
+      // Evaluate result: center line only
+      function evaluateSpin(results){
+        // results is array of chosen symbol objects for each reel
+        const center = results.map(r => r.id);
+        const labels = results.map(r => r.label);
+        // show final labels in the center of each reel (replace the center symbol)
+        strips.forEach((strip, idx) => {
+          // ensure the center visible element is changed to chosen label
+          const totalSymbols = strip.children.length;
+          const centerIndex = totalSymbols - 2; // we populated such that center is at this index
+          for (let i=0;i<strip.children.length;i++){
+            strip.children[i].style.background = '';
+            strip.children[i].style.fontWeight = '';
+          }
+          if (strip.children[centerIndex]) {
+            strip.children[centerIndex].textContent = labels[idx];
+            strip.children[centerIndex].style.fontWeight = '800';
+          }
+        });
+
+        // determine payouts
+        const s0 = results[0].id, s1 = results[1].id, s2 = results[2].id;
+        let payout = 0;
+        let winType = null;
+        if (s0 === s1 && s1 === s2){
+          // three of a kind
+          const sym = SYMBOLS.find(s => s.id === s0);
+          payout = bet * sym.multiplier;
+          winType = 'three';
+        } else if (s0 === s1 || s1 === s2 || s0 === s2){
+          // any two of a kind pays half (rounded down)
+          // decide which symbol matched and find multiplier for the matching symbol (use middle's multiplier for fairness)
+          const matchingId = (s0 === s1) ? s0 : (s1 === s2) ? s1 : s0 === s2 ? s0 : null;
+          const sym = SYMBOLS.find(s => s.id === matchingId) || SYMBOLS[0];
+          payout = Math.floor((bet * sym.multiplier) / 2);
+          winType = 'two';
+        }
+
+        if (payout > 0){
+          // award payout
+          balance += payout;
+          // nice win feedback
+          showMessage(`You won ${Math.floor(payout)}!`, 'win');
+          // celebratory beeps
+          beep(1200, 0.08, 'sawtooth', 0.06);
+          setTimeout(()=>beep(1600, 0.06, 'sine', 0.04), 100);
+          // flash reels
+          strips.forEach(s => s.parentElement.classList.add('flash'));
+          setTimeout(()=> strips.forEach(s => s.parentElement.classList.remove('flash')), 800);
+        } else {
+          showMessage('No win — try again', 'lose');
+          beep(160, 0.06, 'sine', 0.04);
+        }
+        // update stored balance
+        updateUI();
+      }
+
+      function showMessage(txt, type){
+        messageEl.textContent = txt;
+        if (type === 'win') messageEl.style.color = 'var(--win)';
+        else if (type === 'lose') messageEl.style.color = 'var(--lose)';
+        else messageEl.style.color = 'var(--muted)';
+      }
+
+      // event bindings
+      spinBtn.addEventListener('click', spinOnce);
+      // keyboard support
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' || e.code === 'Enter') {
+          // prevent scrolling when space pressed on body
+          if (document.activeElement && (document.activeElement.tagName === 'BUTTON' || document.activeElement.tagName === 'INPUT')) return;
+          e.preventDefault();
+          spinOnce();
+        }
+      });
+
+      autoBtn.addEventListener('click', () => {
+        if (autoInterval){
+          clearInterval(autoInterval);
+          autoInterval = null;
+          autoBtn.setAttribute('aria-pressed', 'false');
+          autoBtn.textContent = 'Auto';
+        } else {
+          autoBtn.setAttribute('aria-pressed', 'true');
+          autoBtn.textContent = 'Stop';
+          autoInterval = setInterval(() => {
+            if (balance < bet){
+              clearInterval(autoInterval);
+              autoInterval = null;
+              autoBtn.setAttribute('aria-pressed', 'false');
+              autoBtn.textContent = 'Auto';
+              showMessage('Auto stopped: insufficient credits', 'lose');
+              return;
+            }
+            if (!isSpinning) spinOnce();
+          }, 1200);
+        }
+      });
+
+      resetBtn.addEventListener('click', () => {
+        balance = starting;
+        localStorage.setItem('slot_balance', balance);
+        updateUI();
+        showMessage('Reset to starting credits', '');
+      });
+
+      maxBtn.addEventListener('click', () => {
+        // set bet to highest available that doesn't exceed balance
+        const bets = betOpts.map(b => Number(b.dataset.bet)).sort((a,b)=>a-b);
+        for (let i=bets.length-1;i>=0;i--){
+          if (bets[i] <= balance){ setBet(bets[i]); break; }
+        }
+      });
+
+      betOpts.forEach(btn => {
+        btn.addEventListener('click', () => setBet(Number(btn.dataset.bet)));
+      });
+
+      function setBet(v){
+        bet = v;
+        updateUI();
+        showMessage(`Bet set to ${bet}`, '');
+      }
+
+      // initial UI population
+      function init(){
+        renderPaytable();
+        // pre-fill strips with random symbols
+        strips.forEach(strip => {
+          strip.innerHTML = '';
+          for (let i=0;i<12;i++){
+            const d = document.createElement('div');
+            d.className = 'symbol';
+            d.textContent = weightedPool[Math.floor(Math.random()*weightedPool.length)].label;
+            strip.appendChild(d);
+          }
+        });
+        updateUI();
+        showMessage('Ready', '');
+      }
+
+      init();
+
+      // expose some helpers for debugging (optional)
+      window._slot = {
+        SYMBOLS, randomSymbol, spinOnce
+      };
+    })();
+  </script>
+</body>
+</html>

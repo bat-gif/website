@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Nuclear Reactor Chain Reaction Simulation</title>
+  <style>
+    canvas { background: #000; display: block; margin: auto; }
+    #info {
+      text-align: center;
+      color: white;
+      font-family: monospace;
+      margin-top: 10px;
+    }
+    body { background: #111; }
+    button {
+      background: #222;
+      color: lime;
+      border: 1px solid lime;
+      padding: 6px 12px;
+      cursor: pointer;
+      font-family: monospace;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+<canvas id="canvas" width="600" height="400"></canvas>
+<div id="info">
+  <div>Chain Reactions: <span id="counter">0</span></div>
+  <button onclick="resetSimulation()">Reset</button>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const counter = document.getElementById('counter');
+let atoms = [];
+let neutrons = [];
+let chainCount = 0;
+
+function resetSimulation() {
+  atoms = [];
+  neutrons = [];
+  chainCount = 0;
+  counter.textContent = 0;
+  initAtoms();
+}
+
+function initAtoms() {
+  for (let i = 0; i < 40; i++) {
+    atoms.push({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height,
+      radius: 10,
+      split: false
+    });
+  }
+}
+
+function drawAtoms() {
+  atoms.forEach(atom => {
+    ctx.beginPath();
+    ctx.arc(atom.x, atom.y, atom.radius, 0, Math.PI * 2);
+    ctx.fillStyle = atom.split ? 'gray' : 'lime';
+    ctx.fill();
+  });
+}
+
+function drawNeutrons() {
+  neutrons.forEach(n => {
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, 3, 0, Math.PI * 2);
+    ctx.fillStyle = 'cyan';
+    ctx.fill();
+  });
+}
+
+function updateNeutrons() {
+  neutrons.forEach(n => {
+    n.x += n.vx;
+    n.y += n.vy;
+  });
+
+  neutrons = neutrons.filter(n => n.x >= 0 && n.x <= canvas.width && n.y >= 0 && n.y <= canvas.height);
+
+  neutrons.forEach(n => {
+    atoms.forEach(atom => {
+      if (!atom.split && distance(n.x, n.y, atom.x, atom.y) < atom.radius) {
+        atom.split = true;
+        chainCount++;
+        counter.textContent = chainCount;
+        createNeutrons(atom.x, atom.y);
+      }
+    });
+  });
+}
+
+function createNeutrons(x, y) {
+  for (let i = 0; i < 2 + Math.floor(Math.random() * 2); i++) {
+    const angle = Math.random() * Math.PI * 2;
+    neutrons.push({
+      x: x,
+      y: y,
+      vx: Math.cos(angle) * 2,
+      vy: Math.sin(angle) * 2
+    });
+  }
+}
+
+function distance(x1, y1, x2, y2) {
+  return Math.hypot(x2 - x1, y2 - y1);
+}
+
+canvas.addEventListener('click', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const clickX = e.clientX - rect.left;
+  const clickY = e.clientY - rect.top;
+  atoms.forEach(atom => {
+    if (!atom.split && distance(atom.x, atom.y, clickX, clickY) < atom.radius) {
+      atom.split = true;
+      chainCount++;
+      counter.textContent = chainCount;
+      createNeutrons(atom.x, atom.y);
+    }
+  });
+});
+
+function loop() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawAtoms();
+  drawNeutrons();
+  updateNeutrons();
+  requestAnimationFrame(loop);
+}
+
+resetSimulation();
+loop();
+</script>
+</body>
+</html>

@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Wireframe Game</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background-color: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+        }
+        
+        #gameContainer {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        canvas {
+            display: block;
+            background-color: #000;
+        }
+        
+        #hud {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: #00ff00;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            text-shadow: 0 0 10px #00ff00;
+        }
+        
+        .hud-item {
+            margin: 5px 0;
+        }
+        
+        #instructions {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            color: #00ff00;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            text-shadow: 0 0 10px #00ff00;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="canvas"></canvas>
+        <div id="hud">
+            <div class="hud-item">FPS: <span id="fps">60</span></div>
+            <div class="hud-item">Objects: <span id="objectCount">0</span></div>
+            <div class="hud-item">Pos: <span id="position">0,0,0</span></div>
+            <div class="hud-item">Speed: <span id="speed">0</span></div>
+        </div>
+        <div id="instructions">
+            WASD: Move | Space/Ctrl: Up/Down | Mouse: Look | Click: Spawn Object
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Resize canvas to window size
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        
+        // === Camera / Player ===
+        const camera = {
+            x: 0,
+            y: 0,
+            z: 0,
+            rotX: 0,
+            rotY: 0,
+            velX: 0,
+            velY: 0,
+            velZ: 0,
+            speed: 0.5,
+            friction: 0.85
+        };
+        
+        // === Input Handling ===
+        const keys = {};
+        const mouse = { x: 0, y: 0, locked: false };
+        
+        window.addEventListener('keydown', (e) => {
+            keys[e.key.toLowerCase()] = true;
+        });
+        
+        window.addEventListener('keyup', (e) => {
+            keys[e.key.toLowerCase()] = false;
+        });
+        
+        document.addEventListener('mousemove', (e) => {
+            if (document.pointerLockElement === canvas) {
+                camera.rotY += e.movementX * 0.005;
+                camera.rotX += e.movementY * 0.005;
+                
+                // Clamp vertical rotation
+                if (camera.rotX > Math.PI / 2) camera.rotX = Math.PI / 2;
+                if (camera.rotX < -Math.PI / 2) camera.rotX = -Math.PI / 2;
+            }
+        });
+        
+        canvas.addEventListener('click', () => {
+            canvas.requestPointerLock();
+        });
+        
+        // === 3D Math ===
+        class Vector3 {
+            constructor(x = 0, y = 0, z = 0) {
+                this.x = x;
+                this.y = y;
+                this.z = z;
+            }
+            
+            rotateX(angle) {
+                const cos = Math.cos(angle);
+                const sin = Math.sin(angle);
+                const y = this.y * cos - this.z * sin;
+                const z = this.y * sin + this.z * cos;
+                return new Vector3(this.x, y, z);
+            }
+            
+            rotateY(angle) {
+                const cos = Math.cos(angle);
+                const sin = Math.sin(angle);
+                const x = this.x * cos + this.z * sin;
+                const z = -this.x * sin + this.z * cos;
+                return new Vector3(x, this.y, z);
+            }
+            
+            rotateZ(angle) {
+                const cos = Math.cos(angle);
+                const sin = Math.sin(angle);
+                const x = this.x * cos - this.y * sin;
+                const y = this.x * sin + this.y * cos;
+                return new Vector3(x, y, this.z);
+            }
+            
+            add(v) {
+                return new Vector3(this.x + v.x, this.y + v.y, this.z + v.z);
+            }
+            
+            subtract(v) {
+                return new Vector3(this.x - v.x, this.y - v.y, this.z - v.z);
+            }
+            
+            multiply(scalar) {
+                return new Vector3(this.x * scalar, this.y * scalar, this.z * scalar);
+            }
+            
+            distance() {
+                return Math.sqrt(this.x * this.x + this.y * this.y + this.z * this.z);
+            }
+        }
+        
+        // === Wireframe Shapes ===
+        class Cube {
+            constructor(x, y, z, size = 100, rotSpeed = 0.02) {
+                this.position = new Vector3(x, y, z);
+                this.rotation = new Vector3(0, 0, 0);
+                this.size = size;
+                this.rotSpeed = rotSpeed;
+                this.vertices = [
+                    new Vector3(-1, -1, -1),
+                    new Vector3(1, -1, -1),
+                    new Vector3(1, 1, -1),
+                    new Vector3(-1, 1, -1),
+                    new Vector3(-1, -1, 1),
+                    new Vector3(1, -1, 1),
+                    new Vector3(1, 1, 1),
+                    new Vector3(-1, 1, 1)
+                ];
+                this.edges = [
+                    [0, 1], [1, 2], [2, 3], [3, 0], // Front face
+                    [4, 5], [5, 6], [6, 7], [7, 4], // Back face
+                    [0, 4], [1, 5], [2, 6], [3, 7]  // Connecting edges
+                ];
+            }
+            
+            update() {
+                this.rotation.x += this.rotSpeed;
+                this.rotation.y += this.rotSpeed * 0.7;
+                this.rotation.z += this.rotSpeed * 0.5;
+            }
+            
+            getTransformedVertices() {
+                return this.vertices.map(v => {
+                    let vertex = v.multiply(this.size);
+                    vertex = vertex.rotateX(this.rotation.x);
+                    vertex = vertex.rotateY(this.rotation.y);
+                    vertex = vertex.rotateZ(this.rotation.z);
+                    vertex = vertex.add(this.position);
+                    return vertex;
+                });
+            }
+        }
+        
+        class Pyramid {
+            constructor(x, y, z, size = 100) {
+                this.position = new Vector3(x, y, z);
+                this.rotation = new Vector3(0, 0, 0);
+                this.size = size;
+                this.vertices = [
+                    new Vector3(0, 1, 0),      // Top
+                    new Vector3(-1, -1, -1),  // Base corners
+                    new Vector3(1, -1, -1),
+                    new Vector3(1, -1, 1),
+                    new Vector3(-1, -1, 1)
+                ];
+                this.edges = [
+                    [0, 1], [0, 2], [0, 3], [0, 4], // Top to base
+                    [1, 2], [2, 3], [3, 4], [4, 1]  // Base
+                ];
+            }
+            
+            update() {
+                this.rotation.y += 0.03;
+            }
+            
+            getTransformedVertices() {
+                return this.vertices.map(v => {
+                    let vertex = v.multiply(this.size);
+                    vertex = vertex.rotateY(this.rotation.y);
+                    vertex = vertex.add(this.position);
+                    return vertex;
+                });
+            }
+        }
+        
+        class Sphere {
+            constructor(x, y, z, size = 100, segments = 8) {
+                this.position = new Vector3(x, y, z);
+                this.rotation = new Vector3(0, 0, 0);
+                this.size = size;
+                this.vertices = [];
+                this.edges = [];
+                this.generateSphere(segments);
+            }
+            
+            generateSphere(segments) {
+                const latitudeLines = segments;
+                const longitudeLines = segments;
+                
+                // Generate vertices
+                for (let lat = 0; lat <= latitudeLines; lat++) {
+                    const phi = (lat * Math.PI) / latitudeLines;
+                    for (let lon = 0; lon <= longitudeLines; lon++) {
+                        const theta = (lon * 2 * Math.PI) / longitudeLines;
+                        const x = Math.sin(phi) * Math.cos(theta);
+                        const y = Math.cos(phi);
+                        const z = Math.sin(phi) * Math.sin(theta);
+                        this.vertices.push(new Vector3(x, y, z));
+                    }
+                }
+                
+                // Generate edges
+                for (let lat = 0; lat < latitudeLines; lat++) {
+                    for (let lon = 0; lon < longitudeLines; lon++) {
+                        const first = lat * (longitudeLines + 1) + lon;
+                        this.edges.push([first, first + 1]);
+                        this.edges.push([first, first + (longitudeLines + 1)]);
+                    }
+                }
+            }
+            
+            update() {
+                this.rotation.x += 0.01;
+                this.rotation.y += 0.015;
+            }
+            
+            getTransformedVertices() {
+                return this.vertices.map(v => {
+                    let vertex = v.multiply(this.size);
+                    vertex = vertex.rotateX(this.rotation.x);
+                    vertex = vertex.rotateY(this.rotation.y);
+                    vertex = vertex.add(this.position);
+                    return vertex;
+                });
+            }
+        }
+        
+        // === Game Objects ===
+        let objects = [];
+        
+        // Add some initial objects
+        objects.push(new Cube(300, 0, 500, 80));
+        objects.push(new Pyramid(-300, 0, 500, 80));
+        objects.push(new Sphere(0, 200, 800, 80, 6));
+        objects.push(new Cube(500, -100, 600, 60));
+        
+        canvas.addEventListener('click', () => {
+            // Spawn new object at camera position + forward
+            const forwardDist = 400;
+            const x = camera.x + Math.sin(camera.rotY) * forwardDist;
+            const y = camera.y;
+            const z = camera.z + Math.cos(camera.rotY) * forwardDist;
+            
+            const rand = Math.random();
+            if (rand < 0.4) {
+                objects.push(new Cube(x, y, z, 60));
+            } else if (rand < 0.7) {
+                objects.push(new Pyramid(x, y, z, 60));
+            } else {
+                objects.push(new Sphere(x, y, z, 60, 5));
+            }
+        });
+        
+        // === Camera Movement ===
+        function updateCamera() {
+            const moveForward = keys['w'] || keys['arrowup'];
+            const moveBackward = keys['s'] || keys['arrowdown'];
+            const moveLeft = keys['a'];
+            const moveRight = keys['d'];
+            const moveUp = keys[' '];
+            const moveDown = keys['control'];
+            
+            const forward = new Vector3(
+                Math.sin(camera.rotY),
+                0,
+                Math.cos(camera.rotY)
+            );
+            
+            const right = new Vector3(
+                Math.cos(camera.rotY),
+                0,
+                -Math.sin(camera.rotY)
+            );
+            
+            if (moveForward) {
+                camera.velX += forward.x * camera.speed;
+                camera.velZ += forward.z * camera.speed;
+            }
+            if (moveBackward) {
+                camera.velX -= forward.x * camera.speed;
+                camera.velZ -= forward.z * camera.speed;
+            }
+            if (moveLeft) {
+                camera.velX -= right.x * camera.speed;
+                camera.velZ -= right.z * camera.speed;
+            }
+            if (moveRight) {
+                camera.velX += right.x * camera.speed;
+                camera.velZ += right.z * camera.speed;
+            }
+            if (moveUp) {
+                camera.velY += camera.speed;
+            }
+            if (moveDown) {
+                camera.velY -= camera.speed;
+            }
+            
+            // Apply friction
+            camera.velX *= camera.friction;
+            camera.velY *= camera.friction;
+            camera.velZ *= camera.friction;
+            
+            // Update position
+            camera.x += camera.velX;
+            camera.y += camera.velY;
+            camera.z += camera.velZ;
+        }
+        
+        // === Projection ===
+        function project3D(point3D, fov = 500) {
+            // Translate relative to camera
+            let point = point3D.subtract(new Vector3(camera.x, camera.y, camera.z));
+            
+            // Rotate by camera
+            point = point.rotateX(camera.rotX);
+            point = point.rotateY(camera.rotY);
+            
+            // Perspective projection
+            if (point.z <= 0) return null;
+            
+            const scale = fov / point.z;
+            const x2d = canvas.width / 2 + point.x * scale;
+            const y2d = canvas.height / 2 - point.y * scale;
+            
+            return {
+                x: x2d,
+                y: y2d,
+                z: point.z,
+                scale: scale
+            };
+        }
+        
+        // === Rendering ===
+        function render() {
+            // Clear canvas
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Update and render objects
+            for (let obj of objects) {
+                obj.update();
+                
+                const vertices = obj.getTransformedVertices();
+                const projected = vertices.map(v => project3D(v));
+                
+                // Draw edges
+                for (let edge of obj.edges) {
+                    const p1 = projected[edge[0]];
+                    const p2 = projected[edge[1]];
+                    
+                    // Only draw if both points are in front of camera
+                    if (p1 && p2) {
+                        // Color based on distance
+                        const avgDist = (p1.z + p2.z) / 2;
+                        const brightness = Math.max(50, Math.min(255, 255 - avgDist / 10));
+                        
+                        ctx.strokeStyle = `rgb(0, ${brightness}, 0)`;
+                        ctx.lineWidth = Math.max(1, 3 - avgDist / 200);
+                        
+                        ctx.beginPath();
+                        ctx.moveTo(p1.x, p1.y);
+                        ctx.lineTo(p2.x, p2.y);
+                        ctx.stroke();
+                        
+                        // Glow effect
+                        ctx.strokeStyle = `rgba(0, ${brightness}, 0, 0.2)`;
+                        ctx.lineWidth = Math.max(2, 8 - avgDist / 200);
+                        ctx.beginPath();
+                        ctx.moveTo(p1.x, p1.y);
+                        ctx.lineTo(p2.x, p2.y);
+                        ctx.stroke();
+                    }
+                }
+                
+                // Draw vertices
+                for (let proj of projected) {
+                    if (proj) {
+                        const brightness = Math.max(100, Math.min(255, 255 - proj.z / 10));
+                        ctx.fillStyle = `rgb(0, ${brightness}, 0)`;
+                        ctx.beginPath();
+                        ctx.arc(proj.x, proj.y, 2, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            }
+            
+            // Draw grid
+            drawGrid();
+        }
+        
+        function drawGrid() {
+            const gridSize = 200;
+            const gridExtent = 2000;
+            const planeY = -100;
+            
+            ctx.strokeStyle = 'rgba(0, 100, 0, 0.3)';
+            ctx.lineWidth = 1;
+            
+            for (let x = -gridExtent; x <= gridExtent; x += gridSize) {
+                const p1 = project3D(new Vector3(x, planeY, -gridExtent));
+                const p2 = project3D(new Vector3(x, planeY, gridExtent));
+                if (p1 && p2) {
+                    ctx.beginPath();
+                    ctx.moveTo(p1.x, p1.y);
+                    ctx.lineTo(p2.x, p2.y);
+                    ctx.stroke();
+                }
+            }
+            
+            for (let z = -gridExtent; z <= gridExtent; z += gridSize) {
+                const p1 = project3D(new Vector3(-gridExtent, planeY, z));
+                const p2 = project3D(new Vector3(gridExtent, planeY, z));
+                if (p1 && p2) {
+                    ctx.beginPath();
+                    ctx.moveTo(p1.x, p1.y);
+                    ctx.lineTo(p2.x, p2.y);
+                    ctx.stroke();
+                }
+            }
+        }
+        
+        // === HUD Update ===
+        let frameCount = 0;
+        let lastTime = Date.now();
+        
+        function updateHUD() {
+            frameCount++;
+            const now = Date.now();
+            const deltaTime = now - lastTime;
+            
+            if (deltaTime >= 1000) {
+                document.getElementById('fps').textContent = frameCount;
+                frameCount = 0;
+                lastTime = now;
+            }
+            
+            document.getElementById('objectCount').textContent = objects.length;
+            document.getElementById('position').textContent = 
+                `${Math.round(camera.x)},${Math.round(camera.y)},${Math.round(camera.z)}`;
+            
+            const speed = Math.sqrt(
+                camera.velX * camera.velX + 
+                camera.velY * camera.velY + 
+                camera.velZ * camera.velZ
+            );
+            document.getElementById('speed').textContent = speed.toFixed(2);
+        }
+        
+        // === Game Loop ===
+        function gameLoop() {
+            updateCamera();
+            render();
+            updateHUD();
+            requestAnimationFrame(gameLoop);
+        }
+        
+        gameLoop();
+    </script>
+</body>
+</html>

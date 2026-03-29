@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Applesoft BASIC Star Pattern in JavaScript</title>
+  <style>
+    body {
+      color: black;
+      text-align: center;
+      margin: 0;
+      overflow: hidden;
+      background-color: black;
+      background-size: cover;
+    }
+    canvas {
+      display: block;
+      margin: 0 auto;
+      background-color: black;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" width="1200" height="900"></canvas>
+
+  <script>
+    function drawPattern(points) {
+      const canvas = document.getElementById("canvas");
+      const ctx = canvas.getContext("2d");
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = "blue";
+
+      const centerX = canvas.width / 2;
+      const centerY = canvas.height / 2;
+      const radius = Math.min(canvas.width, canvas.height) / 2.5;
+      const twoPi = 2 * Math.PI;
+      let pointList = [];
+
+      // Calculate the points around the circle
+      for (let t1 = 0; t1 < twoPi; t1 += twoPi / points) {
+        let x = Math.cos(t1) * radius + centerX;
+        let y = Math.sin(t1) * radius + centerY;
+        pointList.push({ x, y });
+      }
+
+      // Connect each point to every other point
+      for (let i = 0; i < pointList.length; i++) {
+        for (let j = i + 1; j < pointList.length; j++) {
+          ctx.beginPath();
+          ctx.moveTo(pointList[i].x, pointList[i].y);
+          ctx.lineTo(pointList[j].x, pointList[j].y);
+          ctx.stroke();
+        }
+      }
+    }
+
+    function start() {
+      let numPoints = parseInt(prompt("NUMBER OF POINTS:", "10"));
+      if (!isNaN(numPoints) && numPoints > 1) {
+        drawPattern(numPoints);
+      } else {
+        alert("Please enter a valid number greater than 1.");
+        start();
+      }
+    }
+
+    start();
+  </script>
+</body>
+</html>

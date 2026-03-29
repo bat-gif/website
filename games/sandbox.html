@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SANDBOX</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
+  :root { --bg:#090a0f;--panel:#0d0f18;--border:#1a1f35;--glow:#00ffcc;--text:#c8d0e8;--dim:#4a5070; }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg);color:var(--text);font-family:'Share Tech Mono',monospace;display:flex;flex-direction:column;align-items:center;height:100vh;overflow:hidden;user-select:none;}
+  header{width:100%;padding:8px 20px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);background:var(--panel);flex-shrink:0;}
+  .logo{font-family:'Orbitron',sans-serif;font-weight:900;font-size:16px;letter-spacing:6px;color:var(--glow);text-shadow:0 0 20px var(--glow),0 0 40px #00ffcc44;}
+  .stats{font-size:10px;color:var(--dim);display:flex;gap:16px;}.stats span{color:var(--text);}
+  .main{display:flex;flex:1;width:100%;overflow:hidden;min-height:0;}
+  .sidebar{width:152px;background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;flex-shrink:0;}
+  .tab-row{display:flex;border-bottom:1px solid var(--border);flex-shrink:0;}
+  .tab{flex:1;padding:7px 2px;font-size:8px;letter-spacing:1px;font-family:'Orbitron',sans-serif;color:var(--dim);background:transparent;border:none;cursor:pointer;border-bottom:2px solid transparent;transition:all .15s;text-align:center;}
+  .tab.active{color:var(--glow);border-bottom-color:var(--glow);}
+  .tab-panel{display:none;flex:1;overflow-y:auto;padding:8px 6px;flex-direction:column;gap:3px;}
+  .tab-panel.active{display:flex;}
+  .section-label{font-family:'Orbitron',sans-serif;font-size:8px;letter-spacing:2px;color:var(--dim);padding:6px 4px 4px;text-transform:uppercase;}
+  .element-btn{display:flex;align-items:center;gap:7px;padding:6px 8px;border:1px solid transparent;border-radius:3px;background:transparent;color:var(--text);font-family:'Share Tech Mono',monospace;font-size:11px;cursor:pointer;transition:all .12s;text-align:left;letter-spacing:.5px;white-space:nowrap;}
+  .element-btn:hover{border-color:var(--border);background:#ffffff08;}
+  .element-btn.active{border-color:var(--el-color,var(--glow));background:#ffffff0a;box-shadow:0 0 10px -3px var(--el-color,var(--glow));color:#fff;}
+  .el-dot{width:10px;height:10px;border-radius:2px;background:var(--el-color);flex-shrink:0;box-shadow:0 0 5px var(--el-color);}
+  .divider{height:1px;background:var(--border);margin:4px 4px;}
+  .preset-btn{padding:8px 10px;border:1px solid var(--border);border-radius:4px;background:transparent;color:var(--text);font-family:'Share Tech Mono',monospace;font-size:11px;cursor:pointer;transition:all .15s;text-align:left;width:100%;display:flex;flex-direction:column;gap:2px;}
+  .preset-btn:hover{border-color:var(--glow);color:#fff;background:#ffffff08;box-shadow:0 0 10px -4px var(--glow);}
+  .preset-name{letter-spacing:1px;}.preset-desc{font-size:9px;color:var(--dim);}
+  .canvas-area{flex:1;display:flex;align-items:center;justify-content:center;position:relative;background:#050608;overflow:hidden;}
+  canvas{image-rendering:pixelated;cursor:crosshair;display:block;}
+  .bottom-bar{position:absolute;bottom:0;left:0;right:0;padding:8px 14px;display:flex;align-items:center;gap:14px;background:linear-gradient(transparent,#050608dd);}
+  .brush-control{display:flex;align-items:center;gap:7px;font-size:10px;color:var(--dim);}
+  input[type=range]{-webkit-appearance:none;width:72px;height:3px;background:var(--border);border-radius:2px;outline:none;}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;background:var(--glow);border-radius:50%;cursor:pointer;box-shadow:0 0 7px var(--glow);}
+  .controls{margin-left:auto;display:flex;gap:7px;}
+  .btn{padding:4px 11px;border:1px solid var(--border);background:transparent;color:var(--dim);font-family:'Share Tech Mono',monospace;font-size:10px;letter-spacing:1px;cursor:pointer;border-radius:3px;transition:all .15s;}
+  .btn:hover{border-color:var(--glow);color:var(--glow);box-shadow:0 0 8px -3px var(--glow);}
+  .pause-indicator{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-family:'Orbitron',sans-serif;font-size:44px;font-weight:900;letter-spacing:12px;color:#ffffff15;pointer-events:none;display:none;}
+  .pause-indicator.show{display:block;}
+  ::-webkit-scrollbar{width:4px;}::-webkit-scrollbar-track{background:transparent;}::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px;}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">SANDBOX</div>
+  <div class="stats">PARTICLES:&nbsp;<span id="pcount">0</span>&nbsp;&nbsp;FPS:&nbsp;<span id="fps">60</span></div>
+</header>
+<div class="main">
+  <div class="sidebar">
+    <div class="tab-row">
+      <button class="tab active" data-tab="elements">ELEM</button>
+      <button class="tab" data-tab="pyro">PYRO</button>
+      <button class="tab" data-tab="presets">SCENES</button>
+    </div>
+
+    <!-- ELEMENTS TAB -->
+    <div class="tab-panel active" id="tab-elements">
+      <div class="section-label">Basics</div>
+      <button class="element-btn active" data-el="sand"      style="--el-color:#e8c97a"><div class="el-dot"></div>SAND</button>
+      <button class="element-btn"        data-el="water"     style="--el-color:#4da6ff"><div class="el-dot"></div>WATER</button>
+      <button class="element-btn"        data-el="stone"     style="--el-color:#8090a0"><div class="el-dot"></div>STONE</button>
+      <button class="element-btn"        data-el="wood"      style="--el-color:#8b5e3c"><div class="el-dot"></div>WOOD</button>
+      <button class="element-btn"        data-el="dirt"      style="--el-color:#7a5230"><div class="el-dot"></div>DIRT</button>
+      <button class="element-btn"        data-el="gravel"    style="--el-color:#707880"><div class="el-dot"></div>GRAVEL</button>
+      <button class="element-btn"        data-el="salt"      style="--el-color:#e8eaf0"><div class="el-dot"></div>SALT</button>
+      <div class="divider"></div>
+      <div class="section-label">Fire &amp; Heat</div>
+      <button class="element-btn"        data-el="fire"      style="--el-color:#ff6030"><div class="el-dot"></div>FIRE</button>
+      <button class="element-btn"        data-el="lava"      style="--el-color:#ff4500"><div class="el-dot"></div>LAVA</button>
+      <button class="element-btn"        data-el="coal"      style="--el-color:#4a5060"><div class="el-dot"></div>COAL</button>
+      <button class="element-btn"        data-el="ember"     style="--el-color:#ff8c00"><div class="el-dot"></div>EMBER</button>
+      <div class="divider"></div>
+      <div class="section-label">Liquids</div>
+      <button class="element-btn"        data-el="oil"       style="--el-color:#c8a020"><div class="el-dot"></div>OIL</button>
+      <button class="element-btn"        data-el="acid"      style="--el-color:#39ff14"><div class="el-dot"></div>ACID</button>
+      <button class="element-btn"        data-el="honey"     style="--el-color:#e8960a"><div class="el-dot"></div>HONEY</button>
+      <button class="element-btn"        data-el="mercury"   style="--el-color:#b0c8d8"><div class="el-dot"></div>MERCURY</button>
+      <button class="element-btn"        data-el="saltwater" style="--el-color:#3090c0"><div class="el-dot"></div>SALTWATER</button>
+      <div class="divider"></div>
+      <div class="section-label">Cold &amp; Gas</div>
+      <button class="element-btn"        data-el="ice"       style="--el-color:#a0d8ef"><div class="el-dot"></div>ICE</button>
+      <button class="element-btn"        data-el="snow"      style="--el-color:#d8eeff"><div class="el-dot"></div>SNOW</button>
+      <button class="element-btn"        data-el="smoke"     style="--el-color:#a0a8b8"><div class="el-dot"></div>SMOKE</button>
+      <button class="element-btn"        data-el="steam"     style="--el-color:#c0d8f0"><div class="el-dot"></div>STEAM</button>
+      <button class="element-btn"        data-el="gas"       style="--el-color:#80ff80"><div class="el-dot"></div>GAS</button>
+      <div class="divider"></div>
+      <div class="section-label">Biology</div>
+      <button class="element-btn"        data-el="plant"     style="--el-color:#4caf50"><div class="el-dot"></div>PLANT</button>
+      <button class="element-btn"        data-el="seed"      style="--el-color:#a08040"><div class="el-dot"></div>SEED</button>
+      <button class="element-btn"        data-el="fungus"    style="--el-color:#c080c0"><div class="el-dot"></div>FUNGUS</button>
+      <button class="element-btn"        data-el="virus"     style="--el-color:#ff40ff"><div class="el-dot"></div>VIRUS</button>
+      <div class="divider"></div>
+      <div class="section-label">Special</div>
+      <button class="element-btn"        data-el="glass"     style="--el-color:#a8d8e8"><div class="el-dot" style="background:transparent;border:1px solid #a8d8e8;box-shadow:0 0 5px #a8d8e8"></div>GLASS</button>
+      <button class="element-btn"        data-el="concrete"  style="--el-color:#909898"><div class="el-dot"></div>CEMENT</button>
+      <button class="element-btn"        data-el="wax"       style="--el-color:#f0e060"><div class="el-dot"></div>WAX</button>
+      <button class="element-btn"        data-el="crystal"   style="--el-color:#80d0ff"><div class="el-dot" style="background:transparent;border:1px solid #80d0ff;box-shadow:0 0 5px #80d0ff"></div>CRYSTAL</button>
+      <button class="element-btn"        data-el="void"      style="--el-color:#8040ff"><div class="el-dot"></div>VOID</button>
+      <button class="element-btn"        data-el="clone"     style="--el-color:#ffcc00"><div class="el-dot"></div>CLONE</button>
+      <div class="divider"></div>
+      <button class="element-btn"        data-el="eraser"    style="--el-color:#ff4466"><div class="el-dot" style="background:transparent;border:1px solid #ff4466;box-shadow:0 0 5px #ff4466"></div>ERASE</button>
+    </div>
+
+    <!-- PYRO TAB -->
+    <div class="tab-panel" id="tab-pyro">
+      <div class="section-label">Explosives</div>
+      <button class="element-btn"        data-el="gunpowder" style="--el-color:#c8c040"><div class="el-dot"></div>POWDER</button>
+      <button class="element-btn"        data-el="tnt"       style="--el-color:#ff2244"><div class="el-dot"></div>TNT</button>
+      <button class="element-btn"        data-el="c4"        style="--el-color:#e0e8a0"><div class="el-dot"></div>C4</button>
+      <button class="element-btn"        data-el="nuke"      style="--el-color:#00ff88"><div class="el-dot"></div>NUKE</button>
+      <button class="element-btn"        data-el="bomb"      style="--el-color:#c0c0c0"><div class="el-dot" style="border-radius:50%"></div>BOMB</button>
+      <div class="divider"></div>
+      <div class="section-label">Fireworks</div>
+      <button class="element-btn"        data-el="firework_r" style="--el-color:#ff3030"><div class="el-dot"></div>ROCKET-R</button>
+      <button class="element-btn"        data-el="firework_g" style="--el-color:#30ff60"><div class="el-dot"></div>ROCKET-G</button>
+      <button class="element-btn"        data-el="firework_b" style="--el-color:#3080ff"><div class="el-dot"></div>ROCKET-B</button>
+      <button class="element-btn"        data-el="firework_y" style="--el-color:#ffff30"><div class="el-dot"></div>ROCKET-Y</button>
+      <button class="element-btn"        data-el="firework_p" style="--el-color:#ff30ff"><div class="el-dot"></div>ROCKET-P</button>
+      <button class="element-btn"        data-el="confetti"  style="--el-color:#ff80ff"><div class="el-dot"></div>CONFETTI</button>
+      <div class="divider"></div>
+      <div class="section-label">Special Fire</div>
+      <button class="element-btn"        data-el="napalm"    style="--el-color:#ff6000"><div class="el-dot"></div>NAPALM</button>
+      <button class="element-btn"        data-el="thermite"  style="--el-color:#ffffff"><div class="el-dot"></div>THERMITE</button>
+      <button class="element-btn"        data-el="plasma"    style="--el-color:#00e8ff"><div class="el-dot"></div>PLASMA</button>
+      <button class="element-btn"        data-el="fuse"      style="--el-color:#d0a060"><div class="el-dot"></div>FUSE</button>
+    </div>
+
+    <!-- PRESETS TAB -->
+    <div class="tab-panel" id="tab-presets">
+      <div class="section-label">Scenes</div>
+      <button class="preset-btn" data-preset="fireworks"><span class="preset-name">🎆 FIREWORKS</span><span class="preset-desc">Colorful sky show</span></button>
+      <button class="preset-btn" data-preset="volcano"><span class="preset-name">🌋 VOLCANO</span><span class="preset-desc">Lava flows down stone</span></button>
+      <button class="preset-btn" data-preset="beach"><span class="preset-name">🏖 BEACH</span><span class="preset-desc">Sand meets ocean</span></button>
+      <button class="preset-btn" data-preset="forest_fire"><span class="preset-name">🔥 FOREST FIRE</span><span class="preset-desc">Trees catching flame</span></button>
+      <button class="preset-btn" data-preset="blizzard"><span class="preset-name">❄️ BLIZZARD</span><span class="preset-desc">Snow and ice storm</span></button>
+      <button class="preset-btn" data-preset="acid_rain"><span class="preset-name">☠️ ACID RAIN</span><span class="preset-desc">Acid dissolves stone</span></button>
+      <button class="preset-btn" data-preset="mineshaft"><span class="preset-name">⛏ MINE</span><span class="preset-desc">Coal &amp; gravel cavern</span></button>
+      <button class="preset-btn" data-preset="nuclear"><span class="preset-name">☢️ NUCLEAR</span><span class="preset-desc">Massive explosion</span></button>
+      <button class="preset-btn" data-preset="ecosystem"><span class="preset-name">🌿 ECOSYSTEM</span><span class="preset-desc">Plants, water, life</span></button>
+      <button class="preset-btn" data-preset="crystal_cave"><span class="preset-name">💎 CRYSTALS</span><span class="preset-desc">Crystal cavern</span></button>
+      <button class="preset-btn" data-preset="oil_fire"><span class="preset-name">🛢 OIL FIRE</span><span class="preset-desc">Fast-burning oil blaze</span></button>
+      <button class="preset-btn" data-preset="powder_keg"><span class="preset-name">💣 POWDER KEG</span><span class="preset-desc">Chain explosions</span></button>
+      <button class="preset-btn" data-preset="thermite_tower"><span class="preset-name">⚗️ THERMITE</span><span class="preset-desc">Burns through stone</span></button>
+      <button class="preset-btn" data-preset="hourglass"><span class="preset-name">⏳ HOURGLASS</span><span class="preset-desc">Classic sand timer</span></button>
+    </div>
+  </div>
+
+  <div class="canvas-area" id="canvasArea">
+    <canvas id="canvas"></canvas>
+    <div class="pause-indicator" id="pauseIndicator">PAUSED</div>
+    <div class="bottom-bar">
+      <div class="brush-control">BRUSH&nbsp;<input type="range" id="brushSize" min="1" max="14" value="3"><span id="brushVal">3</span></div>
+      <div class="controls">
+        <button class="btn" id="pauseBtn">PAUSE</button>
+        <button class="btn" id="clearBtn">CLEAR</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+//  ELEMENT IDS
+// ═══════════════════════════════════════════
+const EMPTY=0,SAND=1,WATER=2,FIRE=3,STONE=4,WOOD=5,LAVA=6,ICE=7,
+  SMOKE=8,ACID=9,PLANT=10,OIL=11,GUNPOWDER=12,ASH=13,
+  DIRT=14,GRAVEL=15,SALT=16,TNT=17,COAL=18,EMBER=19,
+  HONEY=20,MERCURY=21,SALTWATER=22,SNOW=23,STEAM=24,GAS=25,
+  SEED=26,FUNGUS=27,VIRUS=28,GLASS=29,CONCRETE=30,WAX=31,
+  CRYSTAL=32,VOID=33,CLONE=34,CONCRETE_WET=35,
+  // NEW
+  C4=36,NUKE=37,BOMB=38,
+  FIREWORK=39, // meta: color(0-4) in bits 0-2, life in bits 3-7 encoded as meta
+  CONFETTI=40, // colorful falling particles
+  NAPALM=41,   // sticky burning liquid
+  THERMITE=42, // super-hot powder, melts stone
+  PLASMA=43,   // ultra-hot gas
+  FUSE=44,     // slow-burning trail
+  SPARK=45;    // firework explosion sparks (colored)
+
+// Color palette indices packed into meta high bits for colored sparks
+const SPARK_COLORS=[
+  [255,60,60],   // 0 red
+  [60,255,100],  // 1 green
+  [60,130,255],  // 2 blue
+  [255,255,60],  // 3 yellow
+  [255,60,255],  // 4 purple
+  [255,160,30],  // 5 orange
+  [255,255,255], // 6 white
+  [30,255,220],  // 7 cyan
+];
+
+const canvas=document.getElementById('canvas');
+const ctx=canvas.getContext('2d');
+const canvasArea=document.getElementById('canvasArea');
+const SCALE=3;
+let W=0,H=0,grid,meta;
+
+function resize(){
+  const a=canvasArea.getBoundingClientRect();
+  const nw=Math.floor(a.width/SCALE),nh=Math.floor((a.height-38)/SCALE);
+  if(nw<=0||nh<=0)return;
+  W=nw;H=nh;
+  canvas.width=W;canvas.height=H;
+  canvas.style.width=(W*SCALE)+'px';canvas.style.height=(H*SCALE)+'px';
+  initGrid();
+}
+function initGrid(){grid=new Uint8Array(W*H);meta=new Uint8Array(W*H);}
+const idx=(x,y)=>y*W+x;
+function get(x,y){return(x>=0&&x<W&&y>=0&&y<H)?grid[y*W+x]:-1;}
+function gm(x,y){return(x>=0&&x<W&&y>=0&&y<H)?meta[y*W+x]:0;}
+function set(x,y,t,m=0){if(x<0||x>=W||y<0||y>=H)return;grid[y*W+x]=t;meta[y*W+x]=m;}
+function swap(x1,y1,x2,y2){
+  const i1=y1*W+x1,i2=y2*W+x2;
+  let t=grid[i1];grid[i1]=grid[i2];grid[i2]=t;
+  t=meta[i1];meta[i1]=meta[i2];meta[i2]=t;
+}
+
+// ═══════════════════════════════════════════
+//  COLORS
+// ═══════════════════════════════════════════
+function getColor(type,m){
+  const j=m%60;
+  switch(type){
+    case SAND:{const v=185+(j/3)|0;return`rgb(${v+25},${v},${v-40})`;}
+    case WATER:{const v=(55+j/3)|0;return`rgb(${20+(v/5)|0},${80+v},${200+(v/2)|0})`;}
+    case FIRE:{const r=(190+Math.random()*65)|0;return`rgb(${r},${Math.min((m*1.2)|0,155)},0)`;}
+    case STONE:{const v=(90+j/3)|0;return`rgb(${v+12},${v+6},${v})`;}
+    case WOOD:{const v=(75+j/3)|0;return`rgb(${v+45},${v+12},${v-10})`;}
+    case LAVA:{const f=(Math.random()*35)|0;return`rgb(${215+f},${50+(f/2)|0},0)`;}
+    case ICE:{const v=(175+j/3)|0;return`rgb(${v-25},${v-10},${v})`;}
+    case SMOKE:{const v=(95+j/2)|0;return`rgba(${v},${v},${v+12},0.82)`;}
+    case ACID:{const v=(70+Math.random()*60)|0;return`rgb(${v/3|0},${175+(v/4)|0},${v/5|0})`;}
+    case PLANT:{const v=(55+j/2)|0;return`rgb(${v/5|0},${v+55},${v/5|0})`;}
+    case OIL:{const v=(155+j/3)|0;return`rgb(${v},${v-30},0)`;}
+    case GUNPOWDER:{const v=(130+j/3)|0;return`rgb(${v},${v},${v-25})`;}
+    case ASH:{const v=(55+j/2)|0;return`rgb(${v},${v},${v+8})`;}
+    case DIRT:{const v=(100+j/3)|0;return`rgb(${v+20},${v-10},${v-30})`;}
+    case GRAVEL:{const v=(80+j/3)|0;return`rgb(${v+15},${v+10},${v+5})`;}
+    case SALT:{const v=(220+j/4)|0;return`rgb(${v},${v},${v})`;}
+    case TNT:return(j%8<4)?'#cc2020':'#801010';
+    case COAL:{const v=(28+j/5)|0;return`rgb(${v+5},${v+8},${v+12})`;}
+    case EMBER:{const f=(Math.random()*40)|0;return`rgb(${220+f},${70+(f/2)|0},0)`;}
+    case HONEY:{const v=(200+j/5)|0;return`rgb(${v},${(v*0.58)|0},0)`;}
+    case MERCURY:{const v=(170+j/4)|0;return`rgb(${v+10},${v+15},${v+20})`;}
+    case SALTWATER:{const v=(40+j/4)|0;return`rgb(${20+(v/4)|0},${90+v},${180+(v/2)|0})`;}
+    case SNOW:{const v=(210+j/5)|0;return`rgb(${v},${v},${v+5})`;}
+    case STEAM:{const v=(170+j/3)|0;return`rgba(${v},${v},${v+20},0.6)`;}
+    case GAS:{const v=(80+Math.random()*60)|0;return`rgba(${v/3|0},${v+60},${v/4|0},0.55)`;}
+    case SEED:{const v=(140+j/3)|0;return`rgb(${v},${v-20},${v-60})`;}
+    case FUNGUS:{const v=(140+j/3)|0;return`rgb(${v},${(v*0.5)|0},${v})`;}
+    case VIRUS:return Math.random()<0.5?`rgb(255,${(40+(j/2))|0},255)`:`rgb(180,0,180)`;
+    case GLASS:return`rgba(200,220,230,0.55)`;
+    case CONCRETE:{const v=(130+j/4)|0;return`rgb(${v},${v+2},${v-2})`;}
+    case CONCRETE_WET:{const v=(100+j/4)|0;return`rgb(${v},${v+4},${v+2})`;}
+    case WAX:{const f=(j/4)|0;return`rgb(${240+f},${220+f},${80+f})`;}
+    case CRYSTAL:{const v=j*2;return`rgba(${80+v},${180+(v/2)|0},240,0.8)`;}
+    case VOID:return`rgb(${(15+Math.random()*10)|0},${(Math.random()*8)|0},${(30+Math.random()*15)|0})`;
+    case CLONE:return`rgb(${(200+Math.random()*55)|0},${(180+Math.random()*55)|0},0)`;
+    // NEW
+    case C4:{const v=(180+j/4)|0;return`rgb(${v},${v+10},${v-30})`;}
+    case NUKE:{const f=Math.random()*30;return`rgb(${(30+f)|0},${(220+f)|0},${(80+f)|0})`;}
+    case BOMB:{const v=(160+j/4)|0;return`rgb(${v},${v},${v})`;}
+    case FIREWORK:{
+      const ci=m&7; const c=SPARK_COLORS[ci];
+      const bright=180+Math.random()*75|0;
+      return`rgb(${c[0]*bright/255|0},${c[1]*bright/255|0},${c[2]*bright/255|0})`;
+    }
+    case SPARK:{
+      const ci=m&7; const c=SPARK_COLORS[ci];
+      const life=(m>>3)&31; const b=100+life*5;
+      return`rgb(${Math.min(c[0],b)|0},${Math.min(c[1],b)|0},${Math.min(c[2],b)|0})`;
+    }
+    case CONFETTI:{
+      const ci=m&7; const c=SPARK_COLORS[ci];
+      return`rgb(${c[0]},${c[1]},${c[2]})`;
+    }
+    case NAPALM:{const f=Math.random()*30;return`rgb(${(200+f)|0},${(60+f/3)|0},0)`;}
+    case THERMITE:{const f=Math.random()*40;const v=(200+f)|0;return`rgb(${v},${v},${(120+f)|0})`;}
+    case PLASMA:{const f=Math.random()*60;return`rgb(${(30+f/4)|0},${(200+f/2)|0},${(240+f/4)|0})`;}
+    case FUSE:{return(j%6<3)?'#c08030':'#804010';}
+    default:return null;
+  }
+}
+
+// ═══════════════════════════════════════════
+//  HELPERS
+// ═══════════════════════════════════════════
+function isSolid(t){return t===STONE||t===WOOD||t===ICE||t===PLANT||t===GLASS||t===CONCRETE||t===CRYSTAL||t===TNT||t===COAL||t===WAX||t===CONCRETE_WET||t===FUNGUS||t===C4||t===NUKE||t===BOMB;}
+function isLiquid(t){return t===WATER||t===LAVA||t===ACID||t===OIL||t===HONEY||t===MERCURY||t===SALTWATER||t===NAPALM;}
+function isFlammable(t){return t===WOOD||t===PLANT||t===OIL||t===GUNPOWDER||t===COAL||t===WAX||t===GAS||t===SEED||t===FUNGUS||t===TNT||t===C4||t===NUKE||t===NAPALM||t===FUSE;}
+function canDisplace(mv,tg){
+  if(tg===EMPTY)return true;
+  if(mv===SAND||mv===DIRT||mv===GRAVEL||mv===SALT||mv===SNOW||mv===SEED||mv===THERMITE)return isLiquid(tg);
+  if(mv===MERCURY)return isLiquid(tg)&&tg!==MERCURY;
+  return false;
+}
+function isHot(t){return t===FIRE||t===LAVA||t===EMBER||t===PLASMA||t===THERMITE;}
+
+// ═══════════════════════════════════════════
+//  SIMULATION
+// ═══════════════════════════════════════════
+let updated;
+function step(){
+  updated=new Uint8Array(W*H);
+  for(let y=H-1;y>=0;y--){
+    const ltr=y%2===0;
+    for(let xi=0;xi<W;xi++){
+      const x=ltr?xi:(W-1-xi);
+      const i=y*W+x;
+      if(updated[i])continue;
+      const t=grid[i];if(!t)continue;
+      switch(t){
+        case SAND:case DIRT:case GRAVEL:case SALT:case SNOW:case SEED:stepSandLike(x,y,i,t);break;
+        case WATER:case SALTWATER:stepWater(x,y,i);break;
+        case HONEY:stepHoney(x,y,i);break;
+        case MERCURY:stepMercury(x,y,i);break;
+        case FIRE:stepFire(x,y,i);break;
+        case EMBER:stepEmber(x,y,i);break;
+        case LAVA:stepLava(x,y,i);break;
+        case SMOKE:case ASH:stepSmoke(x,y,i);break;
+        case STEAM:stepSteam(x,y,i);break;
+        case GAS:stepGas(x,y,i);break;
+        case ACID:stepAcid(x,y,i);break;
+        case OIL:stepOil(x,y,i);break;
+        case NAPALM:stepNapalm(x,y,i);break;
+        case GUNPOWDER:stepGunpowder(x,y,i);break;
+        case TNT:stepTNT(x,y,i);break;
+        case C4:stepC4(x,y,i);break;
+        case NUKE:stepNuke(x,y,i);break;
+        case BOMB:stepBomb(x,y,i);break;
+        case ICE:stepIce(x,y,i);break;
+        case PLANT:stepPlant(x,y,i);break;
+        case FUNGUS:stepFungus(x,y,i);break;
+        case VIRUS:stepVirus(x,y,i);break;
+        case VOID:stepVoid(x,y,i);break;
+        case CLONE:stepClone(x,y,i);break;
+        case CONCRETE_WET:stepConcreteWet(x,y,i);break;
+        case WAX:stepWax(x,y,i);break;
+        case FIREWORK:stepFirework(x,y,i);break;
+        case SPARK:stepSpark(x,y,i);break;
+        case CONFETTI:stepConfetti(x,y,i);break;
+        case THERMITE:stepThermite(x,y,i);break;
+        case PLASMA:stepPlasma(x,y,i);break;
+        case FUSE:stepFuse(x,y,i);break;
+      }
+    }
+  }
+}
+function moveTo(x,y,nx,ny){swap(x,y,nx,ny);updated[ny*W+nx]=1;updated[y*W+x]=1;}
+
+// ── Sand-like ──
+function stepSandLike(x,y,i,t){
+  if(y>=H-1)return;
+  if(canDisplace(t,get(x,y+1))){moveTo(x,y,x,y+1);return;}
+  const d=Math.random()<.5?1:-1;
+  if(canDisplace(t,get(x+d,y+1))&&get(x+d,y)===EMPTY){moveTo(x,y,x+d,y);return;}
+  if(canDisplace(t,get(x-d,y+1))&&get(x-d,y)===EMPTY){moveTo(x,y,x-d,y);return;}
+  if(t===SNOW){const ns=[[0,1],[1,0],[-1,0]];for(const[dx,dy]of ns)if(get(x+dx,y+dy)===WATER&&Math.random()<.01){set(x,y,WATER,40);return;}}
+  if(t===SEED){const ns=[[0,-1],[1,0],[-1,0],[0,1]];for(const[dx,dy]of ns)if(get(x+dx,y+dy)===WATER&&Math.random()<.005){set(x,y,PLANT,80);return;}}
+  if(t===SALT){const ns=[[0,-1],[1,0],[-1,0],[0,1]];for(const[dx,dy]of ns){const nt=get(x+dx,y+dy);if(nt===WATER&&Math.random()<.003){set(x,y,EMPTY);set(x+dx,y+dy,SALTWATER,gm(x+dx,y+dy));return;}}}
+  if(t===THERMITE){const ns=[[0,-1],[1,0],[-1,0],[0,1]];for(const[dx,dy]of ns){const nt=get(x+dx,y+dy);if((isHot(nt)||nt===FUSE)&&Math.random()<.1){igniteThermite(x,y);return;}}}
+}
+
+// ── Water ──
+function stepWater(x,y,i){
+  if(y<H-1&&get(x,y+1)===EMPTY){moveTo(x,y,x,y+1);return;}
+  const d=Math.random()<.5?1:-1;
+  for(let s=1;s<=4;s++){const nx=x+d*s;if(get(nx,y)===EMPTY){moveTo(x,y,nx,y);return;}if(get(nx,y)!==WATER&&get(nx,y)!==SALTWATER)break;}
+  for(let s=1;s<=4;s++){const nx=x-d*s;if(get(nx,y)===EMPTY){moveTo(x,y,nx,y);return;}if(get(nx,y)!==WATER&&get(nx,y)!==SALTWATER)break;}
+}
+function stepHoney(x,y,i){
+  if(Math.random()<.65)return;
+  if(y<H-1&&get(x,y+1)===EMPTY){moveTo(x,y,x,y+1);return;}
+  const d=Math.random()<.5?1:-1;
+  if(Math.random()<.25){if(get(x+d,y)===EMPTY){moveTo(x,y,x+d,y);return;}if(get(x-d,y)===EMPTY){moveTo(x,y,x-d,y);return;}}
+}
+function stepMercury(x,y,i){
+  if(y<H-1){const b=get(x,y+1);if(b===EMPTY||isLiquid(b)){moveTo(x,y,x,y+1);return;}}
+  const d=Math.random()<.5?1:-1;
+  for(let s=1;s<=5;s++){const nx=x+d*s;const nt=get(nx,y);if(nt===EMPTY||(isLiquid(nt)&&nt!==MERCURY)){moveTo(x,y,nx,y);return;}if(!isLiquid(nt)&&nt!==EMPTY)break;}
+  for(let s=1;s<=5;s++){const nx=x-d*s;const nt=get(nx,y);if(nt===EMPTY||(isLiquid(nt)&&nt!==MERCURY)){moveTo(x,y,nx,y);return;}if(!isLiquid(nt)&&nt!==EMPTY)break;}
+}
+
+// ── Fire ──
+function stepFire(x,y,i){
+  const life=meta[i];
+  if(life<=0){set(x,y,Math.random()<.35?SMOKE:EMPTY,50+Math.random()*50|0);return;}
+  meta[i]=Math.max(0,life-(2+Math.random()*4|0));
+  const ns=[[0,-1],[1,0],[-1,0],[0,1],[1,-1],[-1,-1],[1,1],[-1,1]];
+  for(const[dx,dy]of ns){
+    const nx=x+dx,ny=y+dy,nt=get(nx,ny);
+    if(nt!==-1&&isFlammable(nt)&&Math.random()<.03){
+      const fl=nt===TNT||nt===C4||nt===NUKE?200:nt===OIL||nt===NAPALM?250:130+Math.random()*70|0;
+      set(nx,ny,FIRE,fl);updated[ny*W+nx]=1;
+    }
+    if(nt===WATER&&Math.random()<.015){set(nx,ny,STEAM,55+Math.random()*40|0);set(x,y,EMPTY);return;}
+    if((nt===ICE||nt===SNOW)&&Math.random()<.025)set(nx,ny,WATER,30);
+    if(nt===FUSE&&Math.random()<.1)burnFuse(nx,ny);
+  }
+  if(y>0&&get(x,y-1)===EMPTY&&Math.random()<.05)set(x,y-1,EMBER,35+Math.random()*35|0);
+  if(y>0&&get(x,y-1)===EMPTY&&Math.random()<.5){moveTo(x,y,x,y-1);return;}
+  const dx2=(Math.random()*3-1.5)|0;
+  if(y>0&&get(x+dx2,y-1)===EMPTY&&Math.random()<.3)moveTo(x,y,x+dx2,y-1);
+}
+function stepEmber(x,y,i){
+  if(meta[i]<=0){set(x,y,EMPTY);return;}meta[i]--;
+  const dx=(Math.random()*3-1.5)|0;
+  if(y>0&&get(x+dx,y-1)===EMPTY&&Math.random()<.4){moveTo(x,y,x+dx,y-1);return;}
+  const ns=[[0,-1],[1,0],[-1,0],[0,1]];
+  for(const[ddx,ddy]of ns){const nt=get(x+ddx,y+ddy);if(isFlammable(nt)&&Math.random()<.02)set(x+ddx,y+ddy,FIRE,110+Math.random()*60|0);}
+}
+function stepSmoke(x,y,i){
+  if(meta[i]<=0){set(x,y,EMPTY);return;}meta[i]--;
+  if(y<=0)return;
+  const dx=(Math.random()*3-1.5)|0;
+  if(get(x+dx,y-1)===EMPTY&&Math.random()<.4)moveTo(x,y,x+dx,y-1);
+  else if(get(x,y-1)===EMPTY&&Math.random()<.3)moveTo(x,y,x,y-1);
+}
+function stepSteam(x,y,i){
+  if(meta[i]<=0){set(x,y,Math.random()<.1?WATER:EMPTY,30);return;}meta[i]--;
+  if(y<=0)return;
+  const dx=(Math.random()*3-1.5)|0;
+  if(get(x+dx,y-1)===EMPTY&&Math.random()<.5)moveTo(x,y,x+dx,y-1);
+  else if(get(x,y-1)===EMPTY&&Math.random()<.4)moveTo(x,y,x,y-1);
+}
+function stepGas(x,y,i){
+  if(y>0){const dx=(Math.random()*3-1.5)|0;if(get(x+dx,y-1)===EMPTY&&Math.random()<.35){moveTo(x,y,x+dx,y-1);return;}if(get(x,y-1)===EMPTY&&Math.random()<.3){moveTo(x,y,x,y-1);return;}}
+  const dx2=Math.random()<.5?1:-1;if(get(x+dx2,y)===EMPTY&&Math.random()<.3){moveTo(x,y,x+dx2,y);return;}
+  const ns=[[0,-1],[1,0],[-1,0],[0,1]];for(const[ddx,ddy]of ns){const nt=get(x+ddx,y+ddy);if(isHot(nt)&&Math.random()<.1){set(x,y,FIRE,60+Math.random()*40|0);explode(x,y,3);return;}}
+}
+function stepLava(x,y,i){
+  if(y<H-1&&get(x,y+1)===EMPTY){moveTo(x,y,x,y+1);return;}
+  if(Math.random()<.25){const d=Math.random()<.5?1:-1;if(get(x+d,y)===EMPTY){moveTo(x,y,x+d,y);return;}if(get(x-d,y)===EMPTY){moveTo(x,y,x-d,y);return;}}
+  const ns=[[0,-1],[1,0],[-1,0],[0,1]];
+  for(const[dx,dy]of ns){
+    const nt=get(x+dx,y+dy);
+    if(isFlammable(nt)&&Math.random()<.04)set(x+dx,y+dy,FIRE,150+Math.random()*80|0);
+    if(nt===WATER&&Math.random()<.05){set(x+dx,y+dy,STONE,80+Math.random()*40|0);set(x,y,STONE,80+Math.random()*40|0);return;}
+    if((nt===ICE||nt===SNOW)&&Math.random()<.06)set(x+dx,y+dy,WATER,30);
+    if(nt===SAND&&Math.random()<.003)set(x+dx,y+dy,GLASS,0);
+  }
+  if(y>0&&get(x,y-1)===EMPTY&&Math.random()<.008)set(x,y-1,SMOKE,40+Math.random()*30|0);
+}
+
+// ── OIL (burns FAST) ──
+function stepOil(x,y,i){
+  // Check for any heat source nearby — oil ignites very easily
+  const ns8=[[0,-1],[1,0],[-1,0],[0,1],[1,-1],[-1,-1],[1,1],[-1,1]];
+  for(const[dx,dy]of ns8){
+    const nt=get(x+dx,y+dy);
+    if(isHot(nt)&&Math.random()<.25){set(x,y,FIRE,220+Math.random()*35|0);return;}
+  }
+  if(y<H-1&&get(x,y+1)===EMPTY){moveTo(x,y,x,y+1);return;}
+  if(y<H-1&&(get(x,y+1)===WATER||get(x,y+1)===SALTWATER)){moveTo(x,y,x,y+1);return;}
+  const d=Math.random()<.5?1:-1;
+  for(let s=1;s<=4;s++){const nx=x+d*s;if(get(nx,y)===EMPTY){moveTo(x,y,nx,y);return;}if(get(nx,y)!==OIL)break;}
+  for(let s=1;s<=4;s++){const nx=x-d*s;if(get(nx,y)===EMPTY){moveTo(x,y,nx,y);return;}if(get(nx,y)!==OIL)break;}
+}
+
+// ── NAPALM (sticky, burns intensely) ──
+function stepNapalm(x,y,i){
+  const ns8=[[0,-1],[1,0],[-1,0],[0,1],[1,-1],[-1,-1],[1,1],[-1,1]];
+  for(const[dx,dy]of ns8){
+    const nt=get(x+dx,y+dy);
+    if(isHot(nt)&&Math.random()<.3){
+      // Napalm turns into VERY long-lived fire
+      set(x,y,FIRE,200+Math.random()*55|0);
+      return;
+    }
+  }
+  // Napalm flows slower than water, sticks to surfaces
+  if(Math.random()<.5)return; // half-speed
+  if(y<H-1&&get(x,y+1)===EMPTY){moveTo(x,y,x,y+1);return;}
+  if(y<H-1&&isLiquid(get(x,y+1))&&get(x,y+1)!==NAPALM){moveTo(x,y,x,y+1);return;}
+  const d=Math.random()<.5?1:-1;
+  if(Math.random()<.4){if(get(x+d,y)===EMPTY){moveTo(x,y,x+d,y);return;}if(get(x-d,y)===EMPTY){moveTo(x,y,x-d,y);return;}}
+}
+
+function stepAcid(x,y,i){
+  if(y<H-1){const b=get(x,y+1);if(b===EMPTY){moveTo(x,y,x,y+1);return;}if(b!==ACID&&b!==STONE&&b!==GLASS&&b!==CRYSTAL&&Math.random()<.08){set(x,y+1,EMPTY);if(Math.random()<.25)set(x,y,EMPTY);return;}}
+  const d=Math.random()<.5?1:-1;
+  for(let s=1;s<=4;s++){const nx=x+d*s,nt=get(nx,y);if(nt===EMPTY){moveTo(x,y,nx,y);return;}if(nt===ACID)continue;if(nt!==STONE&&nt!==GLASS&&nt!==CRYSTAL&&Math.random()<.04){set(nx,y,EMPTY);if(Math.random()<.2)set(x,y,EMPTY);}break;}
+}
+function stepGunpowder(x,y,i){
+  if(y<H-1){if(get(x,y+1)===EMPTY){moveTo(x,y,x,y+1);return;}if(isLiquid(get(x,y+1))){moveTo(x,y,x,y+1);return;}}
+  const ns=[[0,-1],[1,0],[-1,0],[0,1],[1,-1],[-1,-1],[1,1],[-1,1]];
+  for(const[dx,dy]of ns){const nt=get(x+dx,y+dy);if(isHot(nt)||nt===FUSE){explode(x,y,6);return;}}
+}
+
+// ── TNT / C4 / NUKE / BOMB ──
+function stepTNT(x,y,i){
+  const ns=[[0,-1],[1,0],[-1,0],[0,1]];
+  for(const[dx,dy]of ns){const nt=get(x+dx,y+dy);if(isHot(nt)||nt===FUSE){explode(x,y,15);return;}}
+  if(meta[i]>0){meta[i]--;if(meta[i]===0)explode(x,y,15);}
+}
+function stepC4(x,y,i){
+  // C4 only detonates when directly on fire, bigger blast than TNT
+  const ns=[[0,-1],[1,0],[-1,0],[0,1]];
+  for(const[dx,dy]of ns){const nt=get(x+dx,y+dy);if(nt===FIRE||nt===PLASMA||nt===FUSE){explode(x,y,22);return;}}
+  if(meta[i]>0){meta[i]--;if(meta[i]===0)explode(x,y,22);}
+}
+function stepNuke(x,y,i){
+  const ns=[[0,-1],[1,0],[-1,0],[0,1]];
+  for(const[dx,dy]of ns){const nt=get(x+dx,y+dy);if(isHot(nt)||nt===FUSE){nukeExplode(x,y);return;}}
+  if(meta[i]>0){meta[i]--;if(meta[i]===0)nukeExplode(x,y);}
+}
+function stepBomb(x,y,i){
+  // Bomb falls then explodes on impact
+  if(y<H-1&&get(x,y+1)===EMPTY){moveTo(x,y,x,y+1);return;}
+  if(y<H-1&&isLiquid(get(x,y+1))){moveTo(x,y,x,y+1);return;}
+  // Hit ground
+  explode(x,y,10);
+}
+
+function explode(cx,cy,radius){
+  for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){
+    if(dx*dx+dy*dy>radius*radius)continue;
+    const nx=cx+dx,ny=cy+dy,nt=get(nx,ny);
+    if(nt===-1)continue;
+    const prob=1-Math.sqrt(dx*dx+dy*dy)/radius;
+    if(nt===STONE){if(Math.random()<prob*.4)set(nx,ny,GRAVEL,0);continue;}
+    if(nt===NUKE){nukeExplode(nx,ny);continue;}
+    if(Math.random()<prob*.85){set(nx,ny,FIRE,80+Math.random()*120|0);if(nx>=0&&nx<W&&ny>=0&&ny<H)updated[ny*W+nx]=1;}
+    else set(nx,ny,EMPTY);
+  }
+}
+function nukeExplode(cx,cy){
+  const R=Math.min(W,H)*0.38|0;
+  for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){
+    if(dx*dx+dy*dy>R*R)continue;
+    const nx=cx+dx,ny=cy+dy,nt=get(nx,ny);
+    if(nt===-1)continue;
+    const dist=Math.sqrt(dx*dx+dy*dy)/R;
+    const p=1-dist;
+    if(p<.3&&Math.random()<.4){set(nx,ny,SMOKE,80+Math.random()*60|0);continue;}
+    if(Math.random()<p*.9)set(nx,ny,FIRE,100+Math.random()*155|0);
+    else set(nx,ny,EMPTY);
+    if(nx>=0&&nx<W&&ny>=0&&ny<H)updated[ny*W+nx]=1;
+  }
+  // Plasma core
+  for(let dy=-8;dy<=8;dy++)for(let dx=-8;dx<=8;dx++)
+    if(dx*dx+dy*dy<=64)set(cx+dx,cy+dy,PLASMA,200);
+}
+
+function stepIce(x,y,i){
+  const ns=[[0,-1],[1,0],[-1,0],[0,1]];
+  for(const[dx,dy]of ns){const nt=get(x+dx,y+dy);if(isHot(nt)&&Math.random()<.015){set(x,y,WATER,40);return;}if(nt===WATER&&Math.random()<.0004)set(x+dx,y+dy,ICE,0);}
+}
+function stepPlant(x,y,i){
+  if(Math.random()<.004){const ns=[[0,-1],[1,0],[-1,0],[0,1]];const[dx,dy]=ns[Math.floor(Math.random()*4)];const nt=get(x+dx,y+dy);if(nt===WATER||nt===SALTWATER||(nt===EMPTY&&Math.random()<.04))set(x+dx,y+dy,PLANT,Math.random()*100|0);}
+  const ns2=[[0,-1],[1,0],[-1,0],[0,1]];for(const[dx,dy]of ns2){const nt=get(x+dx,y+dy);if((nt===FIRE||nt===LAVA||nt===PLASMA)&&Math.random()<.04){set(x,y,FIRE,120+Math.random()*60|0);return;}if(nt===ACID&&Math.random()<.05){set(x,y,EMPTY);return;}}
+}
+function stepFungus(x,y,i){
+  if(Math.random()<.003){const ns=[[0,-1],[1,0],[-1,0],[0,1]];const[dx,dy]=ns[Math.floor(Math.random()*4)];const nt=get(x+dx,y+dy);if(nt===EMPTY&&Math.random()<.08)set(x+dx,y+dy,FUNGUS,Math.random()*100|0);if(nt===WOOD&&Math.random()<.015)set(x+dx,y+dy,FUNGUS,Math.random()*100|0);}
+  const ns2=[[0,-1],[1,0],[-1,0],[0,1]];for(const[dx,dy]of ns2){const nt=get(x+dx,y+dy);if(nt===ACID&&Math.random()<.05){set(x,y,EMPTY);return;}if(isHot(nt)&&Math.random()<.06){set(x,y,FIRE,110+Math.random()*50|0);return;}}
+}
+function stepVirus(x,y,i){
+  if(y<H-1&&get(x,y+1)===EMPTY&&Math.random()<.25){moveTo(x,y,x,y+1);return;}
+  if(Math.random()<.002){const ns=[[0,-1],[1,0],[-1,0],[0,1]];const[dx,dy]=ns[Math.floor(Math.random()*4)];const nt=get(x+dx,y+dy);if(nt===PLANT||nt===WOOD||nt===FUNGUS||nt===SEED)set(x+dx,y+dy,VIRUS,80);if(nt===WATER&&Math.random()<.25)set(x+dx,y+dy,VIRUS,80);}
+  const ns2=[[0,-1],[1,0],[-1,0],[0,1]];for(const[dx,dy]of ns2){const nt=get(x+dx,y+dy);if(nt===ACID||isHot(nt)){set(x,y,EMPTY);return;}}
+}
+function stepVoid(x,y,i){
+  const ns=[[0,-1],[1,0],[-1,0],[0,1]];
+  for(const[dx,dy]of ns){const nt=get(x+dx,y+dy);if(nt&&nt!==VOID&&nt!==STONE&&nt!==GLASS&&nt!==CRYSTAL)set(x+dx,y+dy,EMPTY);}
+}
+function stepClone(x,y,i){
+  const ns=[[0,-1],[1,0],[-1,0],[0,1]];let src=EMPTY;
+  for(const[dx,dy]of ns){const nt=get(x+dx,y+dy);if(nt&&nt!==CLONE)src=nt;}
+  if(!src)return;
+  const emp=[];for(const[dx,dy]of ns)if(get(x+dx,y+dy)===EMPTY)emp.push([dx,dy]);
+  if(emp.length&&Math.random()<.05){const[dx,dy]=emp[Math.floor(Math.random()*emp.length)];set(x+dx,y+dy,src,getDefaultMeta(src));}
+}
+function stepConcreteWet(x,y,i){
+  if(y<H-1&&get(x,y+1)===EMPTY){moveTo(x,y,x,y+1);return;}
+  const d=Math.random()<.5?1:-1;if(Math.random()<.35&&get(x+d,y)===EMPTY){moveTo(x,y,x+d,y);return;}
+  meta[i]++;if(meta[i]>180)set(x,y,CONCRETE,0);
+}
+function stepWax(x,y,i){
+  const ns=[[0,-1],[1,0],[-1,0],[0,1]];for(const[dx,dy]of ns){const nt=get(x+dx,y+dy);if(isHot(nt)&&Math.random()<.02){set(x,y,EMPTY);return;}}
+}
+
+// ── FIREWORK ──
+function stepFirework(x,y,i){
+  const ci=meta[i]&7; // color index low 3 bits
+  let fuse=(meta[i]>>3)&31; // fuse countdown bits 3-7
+  // Rise fast upward
+  if(y>0){
+    const steps=3+Math.floor(Math.random()*2);
+    for(let s=0;s<steps;s++){
+      const ny=y-s;
+      if(ny<0||get(x,ny)!==EMPTY){fireworkBurst(x,y-s+1,ci);return;}
+      if(s>0){set(x,y-s+1,EMPTY,0);set(x,y-s,FIREWORK,meta[i]);}
+    }
+    updated[y*W+x]=1;
+  }
+  // Decrement fuse
+  fuse--;
+  if(fuse<=0||y<=2){fireworkBurst(x,y,ci);return;}
+  meta[i]=(ci&7)|((fuse&31)<<3);
+  // Leave a smoke trail
+  if(Math.random()<.5&&y<H-1&&get(x,y+1)===EMPTY)set(x,y+1,SMOKE,30+Math.random()*20|0);
+}
+
+function fireworkBurst(cx,cy,ci){
+  set(cx,cy,EMPTY);
+  const rays=20+Math.floor(Math.random()*16);
+  for(let r=0;r<rays;r++){
+    const angle=Math.random()*Math.PI*2;
+    const speed=3+Math.random()*6;
+    const dx=Math.cos(angle)*speed|0;
+    const dy=Math.sin(angle)*speed|0;
+    const nx=cx+dx,ny=cy+dy;
+    if(nx>=0&&nx<W&&ny>=0&&ny<H&&get(nx,ny)===EMPTY){
+      const life=12+Math.random()*10|0;
+      set(nx,ny,SPARK,(ci&7)|((life&31)<<3));
+    }
+  }
+  // Secondary smaller burst
+  for(let r=0;r<10;r++){
+    const angle=Math.random()*Math.PI*2;
+    const dist=1+Math.random()*3|0;
+    const nx=cx+(Math.cos(angle)*dist|0);
+    const ny=cy+(Math.sin(angle)*dist|0);
+    if(nx>=0&&nx<W&&ny>=0&&ny<H&&get(nx,ny)===EMPTY){
+      const life=6+Math.random()*8|0;
+      set(nx,ny,SPARK,(ci&7)|((life&31)<<3));
+    }
+  }
+  // Flash ember
+  for(let dy2=-2;dy2<=2;dy2++)for(let dx2=-2;dx2<=2;dx2++)
+    if(get(cx+dx2,cy+dy2)===EMPTY&&Math.random()<.3)set(cx+dx2,cy+dy2,EMBER,5+Math.random()*8|0);
+}
+
+// ── SPARK ──
+function stepSpark(x,y,i){
+  let life=(meta[i]>>3)&31;
+  const ci=meta[i]&7;
+  if(life<=0){set(x,y,EMPTY);return;}
+  life--;meta[i]=(ci&7)|((life&31)<<3);
+  // Drift outward/down with gravity + fade
+  const dx=(Math.random()*3-1.5)|0;
+  const dy=(Math.random()<.6)?1:0;
+  if(get(x+dx,y+dy)===EMPTY&&Math.random()<.6)moveTo(x,y,x+dx,y+dy);
+}
+
+// ── CONFETTI ──
+function stepConfetti(x,y,i){
+  if(y>=H-1)return;
+  if(get(x,y+1)===EMPTY&&Math.random()<.4){moveTo(x,y,x,y+1);return;}
+  const d=Math.random()<.5?1:-1;
+  if(get(x+d,y+1)===EMPTY&&Math.random()<.3){moveTo(x,y,x+d,y+1);return;}
+  if(get(x+d,y)===EMPTY&&Math.random()<.2){moveTo(x,y,x+d,y);return;}
+}
+
+// ── THERMITE ──
+function igniteThermite(x,y){
+  set(x,y,FIRE,255);
+  // Chain ignite adjacent thermite instantly
+  const ns=[[0,-1],[1,0],[-1,0],[0,1]];
+  for(const[dx,dy]of ns){if(get(x+dx,y+dy)===THERMITE)igniteThermite(x+dx,y+dy);}
+}
+function stepThermite(x,y,i){
+  // Falls like powder
+  if(y<H-1&&get(x,y+1)===EMPTY){moveTo(x,y,x,y+1);return;}
+  const d=Math.random()<.5?1:-1;
+  if(canDisplace(THERMITE,get(x+d,y+1))&&get(x+d,y)===EMPTY){moveTo(x,y,x+d,y);return;}
+  // Check for ignition
+  const ns=[[0,-1],[1,0],[-1,0],[0,1]];
+  for(const[dx,dy]of ns){const nt=get(x+dx,y+dy);if(isHot(nt)||nt===FUSE){igniteThermite(x,y);return;}}
+}
+// Override FIRE behavior for thermite fire — burns THROUGH stone
+// (fire from thermite has meta=255, melt stone aggressively)
+// We check this in render by color — actually we handle it by making
+// burning thermite become plasma temporarily
+// Simpler: when fire has meta=255, it melts stone fast
+const _origStepFire=stepFire;
+
+// ── PLASMA ──
+function stepPlasma(x,y,i){
+  if(meta[i]<=0){set(x,y,EMPTY);return;}
+  meta[i]-=2;
+  // Plasma melts EVERYTHING including stone
+  const ns8=[[0,-1],[1,0],[-1,0],[0,1],[1,-1],[-1,-1],[1,1],[-1,1]];
+  for(const[dx,dy]of ns8){
+    const nt=get(x+dx,y+dy);
+    if(nt&&nt!==PLASMA&&nt!==EMPTY&&Math.random()<.15){
+      if(nt===STONE||nt===GLASS||nt===CRYSTAL||nt===CONCRETE)set(x+dx,y+dy,LAVA,0);
+      else if(isFlammable(nt))set(x+dx,y+dy,FIRE,200);
+      else if(isLiquid(nt))set(x+dx,y+dy,STEAM,60);
+      else set(x+dx,y+dy,EMPTY);
+    }
+  }
+  if(y>0&&get(x,y-1)===EMPTY&&Math.random()<.6){moveTo(x,y,x,y-1);return;}
+  const dx2=(Math.random()*3-1.5)|0;
+  if(y>0&&get(x+dx2,y-1)===EMPTY&&Math.random()<.4)moveTo(x,y,x+dx2,y-1);
+}
+
+// ── FUSE ──
+function burnFuse(x,y){
+  const t=get(x,y);if(t!==FUSE)return;
+  set(x,y,FIRE,80);
+  // Spread burn along connected fuse
+  const ns=[[0,-1],[1,0],[-1,0],[0,1]];
+  for(const[dx,dy]of ns){if(get(x+dx,y+dy)===FUSE&&Math.random()<.5)burnFuse(x+dx,y+dy);}
+}
+function stepFuse(x,y,i){
+  // Slowly burn if adjacent to fire/lava/plasma
+  const ns=[[0,-1],[1,0],[-1,0],[0,1]];
+  for(const[dx,dy]of ns){
+    const nt=get(x+dx,y+dy);
+    if((nt===FIRE||nt===LAVA||nt===PLASMA)&&Math.random()<.08){burnFuse(x,y);return;}
+  }
+}
+
+// ═══════════════════════════════════════════
+//  RENDER
+// ═══════════════════════════════════════════
+function render(){
+  if(!W||!H)return;
+  ctx.fillStyle='#050608';ctx.fillRect(0,0,W,H);
+  for(let i=0;i<W*H;i++){
+    const t=grid[i];if(!t)continue;
+    const color=getColor(t,meta[i]);if(!color)continue;
+    ctx.fillStyle=color;ctx.fillRect(i%W,i/W|0,1,1);
+  }
+}
+
+// ═══════════════════════════════════════════
+//  PRESETS
+// ═══════════════════════════════════════════
+function runPreset(name){
+  initGrid();
+  ({fireworks:pFireworks,volcano:pVolcano,beach:pBeach,forest_fire:pForestFire,
+    blizzard:pBlizzard,acid_rain:pAcidRain,mineshaft:pMineshaft,nuclear:pNuclear,
+    ecosystem:pEcosystem,crystal_cave:pCrystalCave,oil_fire:pOilFire,
+    powder_keg:pPowderKeg,thermite_tower:pThermiteTower,hourglass:pHourglass
+  }[name]||function(){})();
+}
+function fill(x1,y1,x2,y2,type,sc=0){
+  for(let y=Math.max(0,y1);y<=Math.min(H-1,y2);y++)
+    for(let x=Math.max(0,x1);x<=Math.min(W-1,x2);x++)
+      if(Math.random()>sc)set(x,y,type,getDefaultMeta(type));
+}
+function circle(cx,cy,r,type){
+  for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++)
+    if(dx*dx+dy*dy<=r*r)set(cx+dx,cy+dy,type,getDefaultMeta(type));
+}
+
+function pFireworks(){
+  fill(0,H-4,W-1,H-1,STONE);
+  // Launch pads
+  const colors=[0,1,2,3,4];
+  for(let i=0;i<18;i++){
+    const ci=colors[i%5];
+    const lx=(W*(.05+i*.052))|0;
+    // Fuse leading to firework
+    for(let fy=H-4;fy>=H-4-3;fy--)set(lx,fy,FUSE,0);
+    // Staggered firework rockets
+    const fuse=8+Math.floor(Math.random()*16);
+    set(lx,H-8-Math.floor(i/5)*4,FIREWORK,(ci&7)|((fuse&31)<<3));
+  }
+  // Light some fuses
+  for(let i=0;i<6;i++){
+    const lx=(W*(.05+i*.16))|0;
+    set(lx,H-4,FIRE,120);
+  }
+}
+
+function pVolcano(){
+  fill(0,H-8,W-1,H-1,STONE);
+  const mx=W/2|0;
+  for(let h=0;h<H*.55;h++){const hw=Math.max(2,(H*.55-h)*.35)|0;fill(mx-hw,H-8-h,mx+hw,H-8-h,STONE);}
+  const ct=(H*.45)|0;
+  for(let y=ct;y<ct+12;y++){const hw=(4+(y-ct)*1.5)|0;fill(mx-hw,y,mx+hw,y,LAVA);}
+  for(let i=0;i<8;i++){const lx=mx+((Math.random()-.5)*12)|0;fill(lx-1,ct+12,lx+1,ct+40,LAVA,.5);}
+}
+function pBeach(){
+  fill(0,H-15,W/2|0,H-1,WATER);
+  for(let x=(W*.35)|0;x<W;x++){const d=((x-W*.35)/(W*.65)*14)|0;fill(x,H-3-d,x,H-1,SAND);}
+  fill((W*.55)|0,H-18,(W*.9)|0,H-3,SAND,.4);
+  for(let i=0;i<6;i++)circle((W*.5+Math.random()*W*.4)|0,(H-10+Math.random()*6)|0,(2+Math.random()*3)|0,STONE);
+}
+function pForestFire(){
+  fill(0,H-6,W-1,H-1,DIRT);
+  for(let tx=4;tx<W-4;tx+=6+Math.floor(Math.random()*4)){
+    const th=10+Math.floor(Math.random()*15);
+    fill(tx-1,H-6-th,tx+1,H-6,WOOD);
+    fill(tx-4,H-6-th-5,tx+4,H-6-th+2,PLANT,.2);
+  }
+  fill((W*.65)|0,H-20,(W*.85)|0,H-6,FIRE,.6);
+}
+function pBlizzard(){
+  fill(0,H-6,W-1,H-1,STONE);fill(0,H-6,W-1,H-4,ICE);
+  for(let y=0;y<H-15;y+=2)for(let x=0;x<W;x++)if(Math.random()<.04)set(x,y,SNOW,getDefaultMeta(SNOW));
+  for(let i=0;i<5;i++){const ix=(W*.1+Math.random()*W*.8)|0;fill(ix-1,H-6-20,ix+1,H-6,ICE);}
+}
+function pAcidRain(){
+  fill(0,H-8,W-1,H-1,STONE);
+  for(let i=0;i<6;i++){const px=(W*.1+Math.random()*W*.8)|0;fill(px-2,H-28,px+2,H-8,STONE);}
+  for(let y=0;y<H*.4;y+=3)for(let x=0;x<W;x++)if(Math.random()<.06)set(x,y,ACID,getDefaultMeta(ACID));
+}
+function pMineshaft(){
+  fill(0,0,W-1,H-1,STONE);const sh=W/4|0;
+  fill(sh-3,0,sh+3,H-1,EMPTY);fill(W-sh-3,0,W-sh+3,H-1,EMPTY);
+  fill(sh-3,H/2-2,W-sh+3,H/2+2,EMPTY);
+  for(let i=0;i<30;i++)circle((Math.random()*W)|0,(Math.random()*H)|0,(2+Math.random()*4)|0,COAL);
+  for(let i=0;i<15;i++)circle((Math.random()*W)|0,(Math.random()*H)|0,(3+Math.random()*5)|0,GRAVEL);
+  fill(sh-3,H-20,sh+3,H-1,WATER);
+}
+function pNuclear(){
+  fill(0,H-5,W-1,H-1,STONE);
+  const cx=W/2|0,cy=H/2|0;
+  for(let dy=-6;dy<=6;dy++)for(let dx=-6;dx<=6;dx++)
+    if(Math.abs(dx)+Math.abs(dy)<9)set(cx+dx,cy+dy,NUKE,1);
+  // Fuse trail
+  for(let i=0;i<15;i++)set(cx+i,cy+7,FUSE,0);
+  set(cx+15,cy+7,FIRE,200);
+}
+function pEcosystem(){
+  fill(0,H-5,W-1,H-1,DIRT);
+  fill((W*.1)|0,H-12,(W*.4)|0,H-5,WATER);
+  for(let x=(W*.08)|0;x<(W*.5)|0;x+=3)if(Math.random()<.5)fill(x,H-5-6,x,H-5,PLANT);
+  for(let tx=(W*.55)|0;tx<W-4;tx+=5+Math.floor(Math.random()*4)){
+    const th=8+Math.floor(Math.random()*12);fill(tx-1,H-5-th,tx+1,H-5,WOOD);
+    fill(tx-3,H-5-th-4,tx+3,H-5-th+2,PLANT,.3);
+  }
+  for(let i=0;i<12;i++)set((Math.random()*W)|0,H-6,SEED,getDefaultMeta(SEED));
+}
+function pCrystalCave(){
+  fill(0,0,W-1,H-1,STONE);
+  fill((W*.05)|0,(H*.15)|0,(W*.95)|0,(H*.85)|0,EMPTY);
+  for(let i=0;i<40;i++)circle((W*.05+Math.random()*W*.9)|0,(H*.7+Math.random()*H*.15)|0,(2+Math.random()*4)|0,CRYSTAL);
+  for(let i=0;i<15;i++)circle((Math.random()*W)|0,(H*.15)|0,(2+Math.random()*3)|0,CRYSTAL);
+  fill((W*.3)|0,(H*.7)|0,(W*.7)|0,(H*.85)|0,WATER);
+}
+function pOilFire(){
+  fill(0,H-5,W-1,H-1,STONE);
+  // Big oil lake
+  fill((W*.05)|0,H-5-10,(W*.95)|0,H-5,OIL);
+  for(let i=0;i<4;i++){const bx=(W*(.15+i*.22))|0;fill(bx-1,H-5-24,bx+1,H-5,WOOD);}
+  // Drop napalm bombs from above
+  for(let i=0;i<6;i++)set((W*(.1+i*.14))|0,(H*.3)|0,NAPALM,0);
+  // Ignite!
+  fill((W*.45)|0,H-6-12,(W*.55)|0,H-5-10,FIRE,.3);
+}
+function pPowderKeg(){
+  fill(0,H-5,W-1,H-1,STONE);
+  // Grid of TNT and C4 with gunpowder trails
+  for(let row=0;row<3;row++)for(let col=0;col<6;col++){
+    const bx=(W*(.1+col*.14))|0,by=H-5-12-row*12;
+    circle(bx,by,3,row%3===2?C4:TNT);
+    // Fuse between them
+    if(col<5)for(let fx=bx+4;fx<bx+(W*.14)|0-4;fx++)set(fx,by,FUSE,0);
+  }
+  // Bombs falling from sky
+  for(let i=0;i<8;i++)set((W*(.1+i*.11))|0,0,BOMB,0);
+}
+function pThermiteTower(){
+  // Stone tower
+  fill((W*.35)|0,0,(W*.65)|0,H-1,STONE);
+  // Thermite piled on top
+  fill((W*.38)|0,0,(W*.62)|0,(H*.2)|0,THERMITE);
+  // Fuse at the side
+  for(let y=(H*.2)|0;y<(H*.25)|0;y++)set((W*.62)|0,y,FUSE,0);
+  set((W*.63)|0,(H*.25)|0,FIRE,200);
+  // Water moat at bottom
+  fill(0,H-8,(W*.34)|0,H-1,WATER);
+  fill((W*.66)|0,H-8,W-1,H-1,WATER);
+}
+function pHourglass(){
+  const cx=W/2|0,hw=(W*.35)|0,neck=3;
+  fill(cx-hw,0,cx-hw,H-1,STONE);fill(cx+hw,0,cx+hw,H-1,STONE);
+  fill(cx-hw,0,cx+hw,2,STONE);fill(cx-hw,H-3,cx+hw,H-1,STONE);
+  const mid=H/2|0;
+  for(let i=0;i<hw-neck;i++){
+    const y1=mid-((i/(hw-neck))*mid*.7)|0,y2=mid+((i/(hw-neck))*mid*.7)|0;
+    set(cx-hw+i,y1,STONE);set(cx+hw-i,y1,STONE);
+    set(cx-hw+i,y2,STONE);set(cx+hw-i,y2,STONE);
+  }
+  fill(cx-hw+2,(H*.05)|0,cx+hw-2,mid-4,SAND,.04);
+}
+
+// ═══════════════════════════════════════════
+//  ELEMENT MAP
+// ═══════════════════════════════════════════
+const elementMap={
+  sand:SAND,water:WATER,fire:FIRE,stone:STONE,wood:WOOD,lava:LAVA,ice:ICE,
+  smoke:SMOKE,acid:ACID,plant:PLANT,oil:OIL,gunpowder:GUNPOWDER,
+  dirt:DIRT,gravel:GRAVEL,salt:SALT,tnt:TNT,coal:COAL,ember:EMBER,
+  honey:HONEY,mercury:MERCURY,saltwater:SALTWATER,snow:SNOW,steam:STEAM,
+  gas:GAS,seed:SEED,fungus:FUNGUS,virus:VIRUS,glass:GLASS,
+  concrete:CONCRETE_WET,wax:WAX,crystal:CRYSTAL,void:VOID,clone:CLONE,
+  c4:C4,nuke:NUKE,bomb:BOMB,
+  firework_r:FIREWORK,firework_g:FIREWORK,firework_b:FIREWORK,
+  firework_y:FIREWORK,firework_p:FIREWORK,
+  confetti:CONFETTI,napalm:NAPALM,thermite:THERMITE,plasma:PLASMA,fuse:FUSE,
+};
+const fireworkColor={firework_r:0,firework_g:1,firework_b:2,firework_y:3,firework_p:4};
+
+function getDefaultMeta(type,elName){
+  if(type===FIRE)return 140+Math.random()*80|0;
+  if(type===SMOKE||type===ASH)return 55+Math.random()*55|0;
+  if(type===STEAM)return 50+Math.random()*50|0;
+  if(type===EMBER)return 35+Math.random()*35|0;
+  if(type===PLASMA)return 100+Math.random()*80|0;
+  if(type===FIREWORK){
+    const ci=elName?fireworkColor[elName]??0:Math.floor(Math.random()*5);
+    const fuse=18+Math.random()*20|0;
+    return(ci&7)|((fuse&31)<<3);
+  }
+  if(type===CONFETTI)return Math.floor(Math.random()*8);
+  return Math.random()*60|0;
+}
+
+// ═══════════════════════════════════════════
+//  MAIN LOOP
+// ═══════════════════════════════════════════
+let paused=false,lastTime=0,frameCount=0,fpsTime=0;
+function loop(ts){
+  requestAnimationFrame(loop);
+  if(!paused)step();render();
+  frameCount++;
+  if(ts-fpsTime>500){
+    document.getElementById('fps').textContent=Math.round(frameCount*1000/(ts-fpsTime));
+    let c=0;for(let i=0;i<grid.length;i++)if(grid[i])c++;
+    document.getElementById('pcount').textContent=c;
+    frameCount=0;fpsTime=ts;
+  }
+  lastTime=ts;
+}
+
+// ═══════════════════════════════════════════
+//  INPUT
+// ═══════════════════════════════════════════
+let currentElement='sand',brushSize=3,painting=false,lastPX=-1,lastPY=-1;
+
+function paint(cx,cy){
+  const r=brushSize;
+  for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
+    if(dx*dx+dy*dy>r*r)continue;
+    const gx=cx+dx,gy=cy+dy;
+    if(gx<0||gx>=W||gy<0||gy>=H)continue;
+    if(currentElement==='eraser'){set(gx,gy,EMPTY);continue;}
+    const type=elementMap[currentElement];if(!type)continue;
+    if(get(gx,gy)===EMPTY||type===FIRE||type===VOID||type===CLONE)
+      set(gx,gy,type,getDefaultMeta(type,currentElement));
+  }
+}
+function gridPos(e){
+  const r=canvas.getBoundingClientRect();
+  return[Math.floor((e.clientX-r.left)/SCALE),Math.floor((e.clientY-r.top)/SCALE)];
+}
+function paintLine(x1,y1,x2,y2){
+  const steps=Math.max(Math.abs(x2-x1),Math.abs(y2-y1));
+  for(let s=0;s<=steps;s++){const t=steps?s/steps:0;paint(Math.round(x1+(x2-x1)*t),Math.round(y1+(y2-y1)*t));}
+}
+canvas.addEventListener('mousedown',e=>{painting=true;const[cx,cy]=gridPos(e);paint(cx,cy);lastPX=cx;lastPY=cy;});
+canvas.addEventListener('mousemove',e=>{if(!painting)return;const[cx,cy]=gridPos(e);paintLine(lastPX,lastPY,cx,cy);lastPX=cx;lastPY=cy;});
+window.addEventListener('mouseup',()=>{painting=false;});
+canvas.addEventListener('touchstart',e=>{e.preventDefault();painting=true;const[cx,cy]=gridPos(e.touches[0]);paint(cx,cy);lastPX=cx;lastPY=cy;},{passive:false});
+canvas.addEventListener('touchmove',e=>{e.preventDefault();if(!painting)return;const[cx,cy]=gridPos(e.touches[0]);paintLine(lastPX,lastPY,cx,cy);lastPX=cx;lastPY=cy;},{passive:false});
+canvas.addEventListener('touchend',()=>{painting=false;});
+
+// Tabs
+document.querySelectorAll('.tab').forEach(t=>{
+  t.addEventListener('click',()=>{
+    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(x=>x.classList.remove('active'));
+    t.classList.add('active');
+    document.getElementById('tab-'+t.dataset.tab).classList.add('active');
+  });
+});
+// Elements
+document.querySelectorAll('.element-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.element-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');currentElement=btn.dataset.el;
+  });
+});
+// Presets
+document.querySelectorAll('.preset-btn').forEach(btn=>{btn.addEventListener('click',()=>runPreset(btn.dataset.preset));});
+// Brush
+document.getElementById('brushSize').addEventListener('input',function(){brushSize=+this.value;document.getElementById('brushVal').textContent=brushSize;});
+// Pause / Clear
+document.getElementById('pauseBtn').addEventListener('click',()=>{
+  paused=!paused;
+  document.getElementById('pauseBtn').textContent=paused?'RESUME':'PAUSE';
+  document.getElementById('pauseIndicator').classList.toggle('show',paused);
+});
+document.getElementById('clearBtn').addEventListener('click',()=>initGrid());
+// Keys
+window.addEventListener('keydown',e=>{
+  if(e.key===' '){paused=!paused;document.getElementById('pauseBtn').textContent=paused?'RESUME':'PAUSE';document.getElementById('pauseIndicator').classList.toggle('show',paused);e.preventDefault();}
+  if(e.key==='c'||e.key==='C')initGrid();
+  const keys={s:'sand',w:'water',f:'fire',r:'stone',d:'wood',l:'lava',i:'ice',k:'smoke',
+    a:'acid',p:'plant',o:'oil',g:'gunpowder',e:'eraser',n:'snow',t:'tnt',v:'virus',
+    x:'void',h:'honey',m:'mercury',q:'firework_r',z:'fuse',b:'bomb',u:'nuke',j:'napalm',y:'plasma'};
+  if(keys[e.key]){currentElement=keys[e.key];document.querySelectorAll('.element-btn').forEach(b=>b.classList.toggle('active',b.dataset.el===currentElement));}
+});
+
+// Init
+window.addEventListener('resize',resize);
+requestAnimationFrame(()=>{resize();requestAnimationFrame(loop);});
+</script>
+</body>
+</html>

@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>MIDI Animation Visualizer</title>
+  <style>
+    body { background: #181d24; color: #eee; font-family: sans-serif; margin:0; padding:0;}
+    #controls {
+      background: #222;
+      padding: 12px 8px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: center;
+      justify-content: center;
+    }
+    #canvas, #threejs-canvas {
+      background: #222;
+      display: block;
+      margin: 24px auto 16px auto;
+      border-radius: 12px;
+      box-shadow: 0 2px 12px #000a;
+    }
+    label { margin: 0 4px 0 0; }
+    select, input[type=range], input[type=color] {
+      background: #333; color: #fff;
+      border: none; border-radius: 4px;
+      padding: 2px 8px;
+      margin-right: 8px;
+    }
+    button { background: #444; color: #fff; border: none; border-radius: 4px; padding: 6px 14px; margin: 0 4px; }
+    button:disabled { opacity: 0.5; }
+    #fileInput { margin-right: 16px; }
+    #loader { display: none; }
+    #exportStatus { color: #9ef; margin-left: 12px; }
+  </style>
+</head>
+<body>
+  <div id="controls">
+    <input type="file" id="fileInput" accept=".mid,.midi" />
+    <button id="playBtn" disabled>Play</button>
+    <label>Animation:
+      <select id="animStyle">
+        <option value="particles">Particles</option>
+        <option value="shapes">Shapes</option>
+        <option value="3d">3D Bars</option>
+      </select>
+    </label>
+    <label>Color Scheme:
+      <select id="colorScheme">
+        <option value="rainbow">Rainbow</option>
+        <option value="pastel">Pastel</option>
+        <option value="fire">Fire</option>
+        <option value="ice">Ice</option>
+        <option value="custom">Custom</option>
+      </select>
+    </label>
+    <input type="color" id="customColor" value="#00bfff" style="display:none;" />
+    <label>Instrument:
+      <select id="instrument">
+        <option value="amsynth">Synth</option>
+        <option value="piano">EPiano</option>
+        <option value="pluck">Pluck</option>
+        <option value="fm">FM Synth</option>
+      </select>
+    </label>
+    <label>Tempo:
+      <input type="range" id="tempo" min="40" max="240" value="120" />
+      <span id="tempoVal">120</span>BPM
+    </label>
+    <label>Anim Speed:
+      <input type="range" id="animSpeed" min="0.2" max="2" step="0.01" value="1" />
+      <span id="animSpeedVal">1.00</span>x
+    </label>
+    <button id="exportBtn" disabled>Export Video</button>
+    <span id="exportStatus"></span>
+    <span id="loader">⏳ Loading...</span>
+  </div>
+  <canvas id="canvas" width="1024" height="480"></canvas>
+  <div id="threejs-container" style="display:none;">
+    <canvas id="threejs-canvas" width="1024" height="480"></canvas>
+  </div>
+  <!-- Libraries -->
+  <script src="https://cdn.jsdelivr.net/npm/@tonejs/midi@2.0.27/build/Midi.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tone@14.8.49/build/Tone.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.155.0/build/three.min.js"></script>
+  <script>
+    // ====== Globals ======
+    let midi, notes = [], playing = false, startTime = 0, animId, scheduled = false;
+    let synth, threeSynth, midiDuration = 0, videoChunks = [], mediaRecorder = null;
+    let selectedAnim = 'particles', colorScheme = 'rainbow', customColor = '#00bfff';
+    let instrumentType = 'amsynth', tempo = 120, animSpeed = 1;
+    const instruments = {
+      amsynth: () => new Tone.AMSynth().toDestination(),
+      piano: () => new Tone.Sampler({ urls: { C4: "C4.mp3" }, release: 1, baseUrl: "https://tonejs.github.io/audio/salamander/" }).toDestination(),
+      pluck: () => new Tone.PluckSynth().toDestination(),
+      fm: () => new Tone.FMSynth().toDestination()
+    };
+
+    // ====== DOM ======
+    const fileInput = document.getElementById('fileInput');
+    const playBtn = document.getElementById('playBtn');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const animStyle = document.getElementById('animStyle');
+    const colorSel = document.getElementById('colorScheme');
+    const customColorInput = document.getElementById('customColor');
+    const instrumentSel = document.getElementById('instrument');
+    const tempoInput = document.getElementById('tempo');
+    const tempoVal = document.getElementById('tempoVal');
+    const animSpeedInput = document.getElementById('animSpeed');
+    const animSpeedVal = document.getElementById('animSpeedVal');
+    const exportBtn = document.getElementById('exportBtn');
+    const exportStatus = document.getElementById('exportStatus');
+    const loader = document.getElementById('loader');
+    const threejsContainer = document.getElementById('threejs-container');
+    const threeCanvas = document.getElementById('threejs-canvas');
+
+    // ====== 3D Setup ======
+    let threeRenderer, threeScene, threeCamera, threeBars = [];
+    function setupThree() {
+      if (!threeRenderer) {
+        threeRenderer = new THREE.WebGLRenderer({ canvas: threeCanvas, alpha: true, antialias: true });
+        threeRenderer.setClearColor(0x222222, 1);
+        threeScene = new THREE.Scene();
+        threeCamera = new THREE.PerspectiveCamera(60, threeCanvas.width / threeCanvas.height, 1, 1000);
+        threeCamera.position.set(0, 40, 130);
+        threeCamera.lookAt(0,0,0);
+        let light = new THREE.PointLight(0xffffff, 1.2, 1000);
+        light.position.set(0, 150, 200);
+        threeScene.add(light);
+        // Floor
+        let floor = new THREE.Mesh(
+          new THREE.PlaneGeometry(120, 120),
+          new THREE.MeshPhongMaterial({ color: 0x222233, shininess: 10 })
+        );
+        floor.rotation.x = -Math.PI/2;
+        floor.position.y = -10;
+        threeScene.add(floor);
+      }
+      // Remove old bars
+      for (let bar of threeBars) threeScene.remove(bar);
+      threeBars = [];
+      for (let i = 0; i < 64; ++i) {
+        let mat = new THREE.MeshPhongMaterial({ color: getColor(i+21) });
+        let mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(1.4, 2, 1.4),
+          mat
+        );
+        mesh.position.x = (i-32)*1.6;
+        mesh.position.y = 1;
+        threeScene.add(mesh);
+        threeBars.push(mesh);
+      }
+    }
+
+    // ====== UI Event Handlers ======
+    fileInput.addEventListener('change', async (e) => {
+      loader.style.display = '';
+      playBtn.disabled = true;
+      exportBtn.disabled = true;
+      const file = e.target.files[0];
+      if (!file) return;
+      const arrayBuffer = await file.arrayBuffer();
+      midi = new Midi(arrayBuffer);
+      notes = [];
+      midi.tracks.forEach(track => {
+        track.notes.forEach(note => {
+          notes.push({ midi: note.midi, time: note.time, duration: note.duration, velocity: note.velocity });
+        });
+      });
+      notes.sort((a, b) => a.time - b.time);
+      midiDuration = notes.length > 0 ? notes[notes.length-1].time + notes[notes.length-1].duration : 0;
+      playBtn.disabled = false;
+      exportBtn.disabled = false;
+      loader.style.display = 'none';
+    });
+
+    playBtn.addEventListener('click', () => {
+      if (!playing) {
+        playMidi();
+      } else {
+        stopMidi();
+      }
+    });
+
+    animStyle.addEventListener('change', e => {
+      selectedAnim = animStyle.value;
+      if (selectedAnim === '3d') {
+        canvas.style.display = 'none';
+        threejsContainer.style.display = '';
+        setupThree();
+      } else {
+        threejsContainer.style.display = 'none';
+        canvas.style.display = '';
+      }
+    });
+
+    colorSel.addEventListener('change', e => {
+      colorScheme = colorSel.value;
+      customColorInput.style.display = colorScheme === 'custom' ? '' : 'none';
+    });
+    customColorInput.addEventListener('input', e => {
+      customColor = customColorInput.value;
+    });
+
+    instrumentSel.addEventListener('change', e => {
+      instrumentType = instrumentSel.value;
+    });
+
+    tempoInput.addEventListener('input', e => {
+      tempo = +tempoInput.value;
+      tempoVal.textContent = tempo;
+      if (playing) Tone.Transport.bpm.value = tempo;
+    });
+    animSpeedInput.addEventListener('input', e => {
+      animSpeed = +animSpeedInput.value;
+      animSpeedVal.textContent = animSpeed.toFixed(2);
+    });
+
+    exportBtn.addEventListener('click', () => {
+      exportStatus.textContent = '';
+      if (playing) {
+        exportStatus.textContent = 'Stop playback before export.';
+        return;
+      }
+      exportVideo();
+    });
+
+    // ====== MIDI and Tone.js ======
+    function makeSynth() {
+      if (synth) synth.dispose();
+      synth = instruments[instrumentType]();
+      return synth;
+    }
+    function playMidi() {
+      Tone.start();
+      makeSynth();
+      Tone.Transport.cancel();
+      Tone.Transport.bpm.value = tempo;
+      startTime = Tone.now();
+      playing = true;
+      playBtn.textContent = 'Stop';
+      scheduleNotes();
+      if (selectedAnim === '3d') setupThree();
+      animate();
+      Tone.Transport.start("+0.05");
+    }
+    function stopMidi() {
+      playing = false;
+      playBtn.textContent = 'Play';
+      Tone.Transport.cancel();
+      cancelAnimationFrame(animId);
+      if (selectedAnim === '3d') {
+        setupThree();
+        threeRenderer.render(threeScene, threeCamera);
+      } else {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+    }
+    function scheduleNotes() {
+      scheduled = true;
+      notes.forEach(note => {
+        Tone.Transport.schedule((time) => {
+          synth.triggerAttackRelease(
+            Tone.Frequency(note.midi, "midi"),
+            note.duration,
+            time,
+            note.velocity
+          );
+        }, note.time * (120/tempo));
+      });
+    }
+
+    // ====== Color Schemes ======
+    function getColor(midiNote) {
+      if (colorScheme === 'custom') return customColor;
+      if (colorScheme === 'rainbow') return `hsl(${(midiNote-21)*4},80%,55%)`;
+      if (colorScheme === 'pastel') return `hsl(${(midiNote-21)*4},70%,80%)`;
+      if (colorScheme === 'fire') return `hsl(${30+(midiNote-21)*2},100%,${40+((midiNote-21)%12)*3}%)`;
+      if (colorScheme === 'ice') return `hsl(${180+(midiNote-21)*2},60%,${80-((midiNote-21)%12)*2}%)`;
+      return '#fff';
+    }
+
+    // ====== Animation Engine ======
+    function animate() {
+      let elapsed = (Tone.now() - startTime) * animSpeed * (tempo/120);
+      if (selectedAnim === '3d') {
+        animate3D(elapsed);
+      } else if (selectedAnim === 'particles') {
+        animateParticles(elapsed);
+      } else if (selectedAnim === 'shapes') {
+        animateShapes(elapsed);
+      }
+      if (playing) animId = requestAnimationFrame(animate);
+      else cancelAnimationFrame(animId);
+    }
+
+    // ====== 2D Particle Animation ======
+    function animateParticles(elapsed) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      // Draw background faint trails
+      ctx.save();
+      ctx.globalAlpha = 0.12;
+      ctx.fillStyle = "#222";
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.restore();
+      notes.forEach(note => {
+        let t = note.time * (120/tempo);
+        if (elapsed > t && elapsed < t + note.duration + 0.8) {
+          let x = (t / (midiDuration * (120/tempo))) * canvas.width;
+          let y = canvas.height - (note.midi - 21) * (canvas.height / (108-21));
+          let radius = 8 + note.velocity * 26;
+          let glow = Math.max(0, 1 - (elapsed-t)/2);
+          // Particle burst
+          for (let i = 0; i < 8; ++i) {
+            let angle = i*Math.PI/4 + ((elapsed-t)*1.8);
+            let dx = Math.cos(angle)*(radius + (elapsed-t)*30);
+            let dy = Math.sin(angle)*(radius + (elapsed-t)*30);
+            ctx.beginPath();
+            ctx.arc(x+dx, y+dy, Math.max(2, radius/4 - (elapsed-t)*2), 0, 2*Math.PI);
+            ctx.fillStyle = getColor(note.midi);
+            ctx.globalAlpha = 0.6*glow;
+            ctx.fill();
+          }
+          // Central note
+          ctx.beginPath();
+          ctx.arc(x, y, radius, 0, 2*Math.PI);
+          ctx.fillStyle = getColor(note.midi);
+          ctx.globalAlpha = 0.8*glow + 0.15;
+          ctx.fill();
+        }
+      });
+      ctx.globalAlpha = 1.0;
+    }
+
+    // ====== 2D Shapes Animation ======
+    function animateShapes(elapsed) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      notes.forEach(note => {
+        let t = note.time * (120/tempo);
+        if (elapsed > t && elapsed < t + note.duration + 0.9) {
+          let progress = Math.min(1, (elapsed-t)/note.duration);
+          let x = (t / (midiDuration * (120/tempo))) * canvas.width;
+          let y = canvas.height - (note.midi - 21) * (canvas.height / (108-21));
+          let size = 24 + note.velocity * 32 * (1-progress);
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate((note.midi*7 + t)*0.12 + progress*2);
+          // Change shape per octave
+          let shape = (Math.floor(note.midi/12) % 3);
+          ctx.beginPath();
+          if (shape === 0) { // triangle
+            ctx.moveTo(0, -size);
+            ctx.lineTo(size, size);
+            ctx.lineTo(-size, size);
+            ctx.closePath();
+          } else if (shape === 1) { // star
+            for (let i=0;i<5;i++) {
+              let ang = i*2*Math.PI/5;
+              ctx.lineTo(Math.cos(ang)*size, Math.sin(ang)*size);
+              ang += Math.PI/5;
+              ctx.lineTo(Math.cos(ang)*size*0.45, Math.sin(ang)*size*0.45);
+            }
+            ctx.closePath();
+          } else { // square
+            ctx.rect(-size, -size, size*2, size*2);
+          }
+          ctx.globalAlpha = 0.75 * (1-progress);
+          ctx.fillStyle = getColor(note.midi);
+          ctx.shadowColor = getColor(note.midi);
+          ctx.shadowBlur = 40*(1-progress);
+          ctx.fill();
+          ctx.restore();
+        }
+      });
+      ctx.globalAlpha = 1.0;
+    }
+
+    // ====== 3D Bars Animation ======
+    function animate3D(elapsed) {
+      // Lower all bars
+      for (let b=0;b<threeBars.length;++b) {
+        let mesh = threeBars[b];
+        mesh.scale.y = 0.2;
+        mesh.position.y = 1;
+        mesh.material.color.set(getColor(b+21));
+      }
+      // Raise bars for active notes
+      notes.forEach(note => {
+        let t = note.time * (120/tempo);
+        if (elapsed > t && elapsed < t + note.duration + 0.7) {
+          let idx = note.midi-21;
+          if (idx >= 0 && idx < threeBars.length) {
+            let mesh = threeBars[idx];
+            let h = 1.0 + note.velocity * 8.0;
+            mesh.scale.y = Math.max(mesh.scale.y, h);
+            mesh.position.y = h;
+            mesh.material.color.set(getColor(note.midi));
+          }
+        }
+      });
+      threeRenderer.render(threeScene, threeCamera);
+    }
+
+    // ====== Export Video (WebM) ======
+    async function exportVideo() {
+      let captureCanvas = (selectedAnim==='3d') ? threeCanvas : canvas;
+      let stream = captureCanvas.captureStream(35); // ~35fps
+      mediaRecorder = new MediaRecorder(stream, { mimeType: "video/webm" });
+      videoChunks = [];
+      mediaRecorder.ondataavailable = e => { if (e.data.size) videoChunks.push(e.data); };
+      exportStatus.textContent = 'Recording...';
+      // Setup for export
+      let exportSynth = instruments[instrumentType]();
+      Tone.Transport.cancel();
+      Tone.Transport.bpm.value = tempo;
+      let exportNotes = notes.slice();
+      let expStart = Tone.now();
+      let frames = 0;
+      let maxFrames = Math.ceil((midiDuration * (120/tempo) * 35)+40);
+      // Schedule notes for video
+      exportNotes.forEach(note => {
+        Tone.Transport.schedule((time) => {
+          exportSynth.triggerAttackRelease(
+            Tone.Frequency(note.midi, "midi"),
+            note.duration,
+            time,
+            note.velocity
+          );
+        }, note.time * (120/tempo));
+      });
+      let running = true;
+      function exportAnim() {
+        let elapsed = (frames/35) * animSpeed;
+        if (selectedAnim === '3d') animate3D(elapsed);
+        else if (selectedAnim === 'particles') animateParticles(elapsed);
+        else animateShapes(elapsed);
+        frames++;
+        if (frames < maxFrames) requestAnimationFrame(exportAnim);
+        else running = false;
+      }
+      // Start recording
+      mediaRecorder.start();
+      // Animate and play
+      Tone.Transport.start("+0.03");
+      exportAnim();
+      // Stop after duration
+      setTimeout(() => {
+        Tone.Transport.cancel();
+        exportSynth.dispose();
+        mediaRecorder.stop();
+        exportStatus.textContent = 'Rendering video...';
+        mediaRecorder.onstop = () => {
+          let blob = new Blob(videoChunks, { type: "video/webm" });
+          let url = URL.createObjectURL(blob);
+          let a = document.createElement("a");
+          a.href = url;
+          a.download = "midi-visualization.webm";
+          a.textContent = "Download Video";
+          a.style.color = "#0ef";
+          exportStatus.innerHTML = '';
+          exportStatus.appendChild(a);
+        };
+      }, (midiDuration * (120/tempo) * 1000) + 950);
+    }
+  </script>
+</body>
+</html>

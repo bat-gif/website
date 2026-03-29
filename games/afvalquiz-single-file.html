@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>AfvalQuiz — Eén bestand</title>
+  <style>
+    :root{
+      --bg:#f4f7fb;
+      --card:#ffffff;
+      --accent:#2a9d8f;
+      --muted:#6b7280;
+      --success:#16a34a;
+      --danger:#ef4444;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family:Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background:linear-gradient(180deg,var(--bg),#eef2f7);
+      color:#0f172a;
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:24px;
+    }
+    .container{
+      width:100%;
+      max-width:880px;
+    }
+    h1{margin:0 0 8px}
+    .lead{margin:0 0 16px;color:var(--muted)}
+    .card{
+      background:var(--card);
+      padding:20px;
+      border-radius:10px;
+      box-shadow:0 6px 18px rgba(15,23,42,0.06);
+      margin-bottom:16px;
+    }
+    .hidden{display:none}
+    label{display:block;margin-bottom:8px}
+    select,input[type="number"],input[type="text"]{padding:8px;border-radius:6px;border:1px solid #d1d5db}
+    .btn{
+      background:var(--accent);
+      color:white;
+      border:none;
+      padding:10px 14px;
+      border-radius:8px;
+      cursor:pointer;
+      font-weight:600;
+    }
+    .btn[disabled]{opacity:0.6;cursor:not-allowed}
+    #progress{font-size:14px;color:var(--muted);margin-bottom:12px}
+    .question{font-size:18px;margin-bottom:12px}
+    .choices{list-style:none;padding:0;margin:0}
+    .choice{
+      padding:12px;
+      border-radius:8px;
+      border:1px solid #e6e9ef;
+      margin-bottom:8px;
+      cursor:pointer;
+      background:white;
+    }
+    .choice:hover{transform:translateY(-1px)}
+    .choice.selected{border-color:var(--accent);background:rgba(42,157,143,0.08)}
+    .choice.correct{background:rgba(22,163,74,0.08);border-color:var(--success)}
+    .choice.wrong{background:rgba(239,68,68,0.06);border-color:var(--danger)}
+    .controls{display:flex;justify-content:flex-end;margin-top:12px}
+    footer{font-size:13px;color:var(--muted);text-align:center;margin-top:8px}
+    .explanation{
+      margin-top:12px;
+      padding:10px;
+      border-radius:8px;
+      background:#f8fafc;
+      border:1px solid #eef2f7;
+      color:var(--muted);
+    }
+    .highscores{margin-top:12px}
+    .hs-list{list-style:none;padding:0;margin:0}
+    .hs-item{padding:8px;border-bottom:1px solid #eef2f7}
+    .controls.space-between{display:flex;justify-content:space-between;align-items:center}
+    @media (max-width:520px){
+      .card{padding:14px}
+      .question{font-size:16px}
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>AfvalQuiz</h1>
+    <p class="lead">Test je kennis over afval en recycling — nu in één bestand, met uitleg en lokale highscores.</p>
+
+    <div id="start-screen" class="card">
+      <label for="numQuestions">Aantal vragen:</label>
+      <select id="numQuestions">
+        <option value="5">5</option>
+        <option value="10" selected>10</option>
+        <option value="20">20</option>
+        <option value="50">50</option>
+      </select>
+      <div style="height:12px"></div>
+      <label><input type="checkbox" id="shuffleQ" checked> Vragen willekeurig</label>
+      <div style="height:12px"></div>
+      <button id="startBtn" class="btn">Start spel</button>
+      <div style="height:12px"></div>
+      <details>
+        <summary style="cursor:pointer">Bekijk highscores</summary>
+        <div id="hs-preview" style="margin-top:8px"></div>
+      </details>
+    </div>
+
+    <div id="quiz-screen" class="card hidden">
+      <div id="progress">Vraag <span id="current">1</span> / <span id="total">10</span></div>
+      <div id="question" class="question">...</div>
+      <ul id="choices" class="choices" aria-live="polite"></ul>
+      <div id="explanation" class="explanation hidden"></div>
+      <div class="controls">
+        <button id="nextBtn" class="btn" disabled>Volgende</button>
+      </div>
+    </div>
+
+    <div id="result-screen" class="card hidden">
+      <h2>Resultaat</h2>
+      <p id="scoreText"></p>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
+        <input id="playerName" type="text" placeholder="Je naam (voor highscore)" />
+        <button id="saveScoreBtn" class="btn">Opslaan</button>
+        <button id="playAgainBtn" class="btn" style="background:#6b7280">Opnieuw spelen</button>
+      </div>
+
+      <div class="highscores card" style="margin-top:12px;padding:12px;">
+        <h3 style="margin:0 0 8px">Highscores</h3>
+        <ul id="highscoreList" class="hs-list"></ul>
+        <div style="height:8px"></div>
+        <button id="clearHsBtn" class="btn" style="background:#ef4444">Wis highscores</button>
+      </div>
+    </div>
+
+    <footer>
+      <p>Gemaakt met educatie in gedachten — uitleg verschijnt na elk antwoord.</p>
+    </footer>
+  </main>
+
+  <script>
+    // ----- vragen met uitleg (50) -----
+    const QUESTIONS = [
+      {"id":1,"question":"In welke bak hoort een lege plastic fles (zonder dop)?","choices":["Restafval","PMD/Plastic","GFT","Glasbak"],"answer":1,"explanation":"Lege plastic flessen en andere plastic verpakkingen horen bij PMD (plastic, metalen en drankenkartons). Verwijder losse doppen als lokaal gevraagd."},
+      {"id":2,"question":"Welke kleur heeft meestal de container voor glas in Nederland?","choices":["Blauw/groen","Grijs","Geel","Rood"],"answer":0,"explanation":"Glascontainers zijn vaak blauw of groen, afhankelijk van het soort glas dat ingezameld wordt (gekleurde of heldere glas)." },
+      {"id":3,"question":"Wat betekent 'GFT'?","choices":["Gerecycled, getest en veilig","Groente-, Fruit- en Tuinafval","Gescheiden, Feestelijk en Totaal","Gelabeld, Fragiel en Toxisch"],"answer":1,"explanation":"GFT staat voor groente-, fruit- en tuinafval; dit organisch afval kan gecomposteerd worden."},
+      {"id":4,"question":"Waar gooi je oude batterijen?","choices":["In de restafvalzak","Bij speciale inzamelpunten/kringloop","In de glasbak","In de GFT-container"],"answer":1,"explanation":"Batterijen bevatten schadelijke stoffen en moeten naar speciale inzamelpunten of winkels met batterijbakken."},
+      {"id":5,"question":"Welke van deze materialen is het beste om te hergebruiken in plaats van weg te gooien?","choices":["Papier en karton","Wegwerpservies","Oud textiel met gaten","Versleten sponsjes"],"answer":0,"explanation":"Papier en karton zijn goed herbruikbaar en recyclebaar, hergebruik en recycling heeft veel voordeel."},
+      {"id":6,"question":"Wat is het belangrijkste doel van afvalscheiding?","choices":["Meer ruimte in huis","Recycling en minder milieu-impact","Minder werk voor afvalinzamelaars","Goedkoper afval dumpen"],"answer":1,"explanation":"Het doel is materialen te scheiden zodat ze kunnen worden hergebruikt of gerecycled en zo milieu-impact te verminderen."},
+      {"id":7,"question":"In welke bak hoort koffieprut (zonder filterpapier)?","choices":["PMD","GFT","Restafval","Papierbak"],"answer":1,"explanation":"Koffieprut is organisch en hoort in de GFT; sommige gemeenten vragen ook om filter erbij of apart."},
+      {"id":8,"question":"Wat is e-waste?","choices":["Elektronisch afval zoals telefoons en apparaten","Afval van elektrische auto's","Afval dat alleen stroom verbruikt","Een merk van recyclingbedrijven"],"answer":0,"explanation":"E-waste is elektronisch afval (telefoons, laptops, kabels) en dient apart ingezameld te worden voor recycling."},
+      {"id":9,"question":"Hoe kun je het beste voedselverspilling thuis verminderen?","choices":["Altijd alles meteen kopen in bulk","Maaltijd plannen en restjes gebruiken","Niets bewaren in de koelkast","Elke dag nieuw eten kopen"],"answer":1,"explanation":"Maaltijdplanning en slim gebruik van restjes verminderen voedselverspilling effectief."},
+      {"id":10,"question":"Waar hoort een lege pizzadoos met veel vet in?","choices":["Papierbak","GFT","PMD","Restafval"],"answer":3,"explanation":"Gevet papier (zoals een vieze pizzadoos) hoort meestal bij restafval omdat het papier te vervuild is voor recycling."},
+      {"id":11,"question":"Plastic tasjes die je krijgt bij de supermarkt: wat is het beste beleid?","choices":["Weggooien na 1 gebruik","Herbruikbare tas gebruiken","Altijd nieuwe tasjes stapelen","Brandstof maken van tasjes thuis"],"answer":1,"explanation":"Herbruikbare tassen verminderen het verbruik van plastic wegwerptassen en dus afval."},
+      {"id":12,"question":"Waar gooi je kapotte keramische potten of servies?","choices":["Glasbak","Restafval","GFT","PMD"],"answer":1,"explanation":"Kapotte keramiek hoort bij restafval; het kan niet in glasbak omdat het andere smelttemperatuur heeft."},
+      {"id":13,"question":"Welk materiaal kan vrijwel eindeloos gerecycled worden zonder kwaliteitsverlies?","choices":["Papier","Glas","Karton","Schoonmaakdoekjes"],"answer":1,"explanation":"Glas kan veelvuldig gerecycled worden zonder kwaliteitsverlies, mits gescheiden op kleur."},
+      {"id":14,"question":"Wat hoort niet in de PMD (Plastic, Metalen, Drankenkartons)?","choices":["Blikjes","Kartonnen melkpak (schoongemaakt)","Kapotte elektrische tandenborstel","Plastic verpakking van chips"],"answer":2,"explanation":"Elektrische apparaten (zoals tandenborstels) zijn e-waste en horen niet in PMD; metalen/blik en schone kartons wel."},
+      {"id":15,"question":"Hoe noem je het proces waarbij organisch afval wordt omgezet in compost?","choices":["Verkoling","Fermentatie","Compostering","Destillatie"],"answer":2,"explanation":"Het proces heet compostering; micro-organismen breken organisch materiaal af tot compost."},
+      {"id":16,"question":"Wat is 'restafval'?","choices":["Afval dat niet goed gescheiden kan worden voor recycling","Alles wat recyclebaar is","Alleen groente-afval","Alleen glas en papier"],"answer":0,"explanation":"Restafval is wat overblijft nadat recyclebare en gevaarlijke stromen zijn gescheiden."},
+      {"id":17,"question":"Wat is het juiste om te doen met oud textiel dat nog draagbaar is?","choices":["In de restafvalbak gooien","Inleveren bij kledingcontainers of kringloop","In de glasbak","Verbranden thuis"],"answer":1,"explanation":"Draagbaar textiel kun je doneren of naar de kringloop brengen; zo krijgt het een tweede leven."},
+      {"id":18,"question":"Welke van deze items hoort in de papierbak?","choices":["Kartonnen doos (plat)","Vette keukenrol","Kapotte spiegel","Plastic beker met papierlaag"],"answer":0,"explanation":"Kartonnen dozen (plat) horen bij papier; verontreinigd papier (vet) niet."},
+      {"id":19,"question":"Waarom is het belangrijk om verpakkingen te legen (bijv. lege sausfles) voordat je ze recyclet?","choices":["Anders wegen ze te veel","Vuil maakt recycling moeilijker en kan het materiaal vervuilen","Het ziet er slordig uit","Het maakt geen verschil"],"answer":1,"explanation":"Vuil en restproducties vervuilen recyclingstromen en maken hergebruik moeilijker."},
+      {"id":20,"question":"Welk type afval hoort in een chemisch afvalpunt?","choices":["Olieverf, oplosmiddelen en pesticiden","GFT-afval","Papier en karton","Glas"],"answer":0,"explanation":"Gevaarlijke producten zoals verf, oplosmiddelen en pesticiden moeten naar chemisch afval of milieustraat."},
+      {"id":21,"question":"Wat is upcycling?","choices":["Afval verbranden voor energie","Het omzetten van afval in producten van lagere waarde","Het hergebruiken van materialen om een product van hogere waarde te maken","Afval dumpen in de zee"],"answer":2,"explanation":"Upcycling betekent afval of gebruikte materialen transformeren tot iets met hogere waarde of functie."},
+      {"id":22,"question":"Waar laat je een kapotte spaarlamp (LED/halogeen/fluorescentie)?","choices":["In de GFT-container","Bij het chemisch afval of recyclepunt","In de papierbak","In de PMD"],"answer":1,"explanation":"Lampjes bevatten soms schadelijke stoffen en moeten naar speciale inzamelpunten of milieustraat."},
+      {"id":23,"question":"Wat kun je doen om minder afval te produceren bij boodschappen?","choices":["Kleine verpakkingen kopen","Verse producten zonder overbodige verpakking kiezen en eigen tas meenemen","Altijd veel plastic kopen","Alles in plastic wikkelen thuis"],"answer":1,"explanation":"Kies producten met minder verpakking en gebruik eigen tassen en verpakkingsvrije opties."},
+      {"id":24,"question":"Welke afvalstroom is belangrijk voor het terugwinnen van metalen en batterijen?","choices":["Glas","E-waste en batterijen","GFT","Papier"],"answer":1,"explanation":"E-waste en batterijen bevatten waardevolle metalen die teruggewonnen kunnen worden via recycling."},
+      {"id":25,"question":"Waar hoort een lege glazen pot met etiket in (schoongemaakt)?","choices":["Papier","Glasbak","GFT","PMD"],"answer":1,"explanation":"Schoongemaakte glazen potten (etiket mag blijven) horen bij de glasbak voor recyclen."},
+      {"id":26,"question":"Wat is een goede manier om oude smartphone of laptop te verwerken?","choices":["In de restafvalbak gooien","Weggeven, inleveren voor recycling of reparatie","In de GFT-container gooien","In de glasbak werpen"],"answer":1,"explanation":"Elektronica kun je repareren, doneren of inleveren bij een e-waste inzamelpunt voor veilige verwerking."},
+      {"id":27,"question":"Waarom is voedselcomposteren waardevol voor de tuin?","choices":["Het verhoogt de hoeveelheid plastic in de bodem","Het levert voedingsstoffen en verbetert bodemstructuur","Het vermindert de regen","Het stopt planten met groeien"],"answer":1,"explanation":"Compost voegt voeding en structuur toe aan de bodem en vermindert afval dat verbrand wordt."},
+      {"id":28,"question":"Welk materiaal hoort bij 'restafval' in plaats van recycling?","choices":["Stoffen kleding in goede staat","Kapotte luiers","Schoongemaakt glas","Schoon papier"],"answer":1,"explanation":"Vuile producten zoals gebruikte luiers zijn moeilijk te recyclen en horen bij restafval."},
+      {"id":29,"question":"Wat betekent 'kringloopwinkel'?","choices":["Een winkel die alleen nieuw gerecyclede producten verkoopt","Een winkel waar tweedehands spullen worden verkocht en gerepareerd","Een afvalverbrandingsfabriek","Een speciale container voor papier"],"answer":1,"explanation":"Kringloopwinkels verkopen en repareren tweedehands spullen zodat ze hergebruikt worden."},
+      {"id":30,"question":"Hoe kun je het beste losse flessen en potten scheiden van andere verpakkingen?","choices":["Alles in één zak gooien en hopen dat het goed komt","Schoonspoelen en per materiaalgroep aanbieden (glas, plastic, metaal)","Met de dop aan elkaar vastmaken","Ze in stukken breken voor ruimtebesparing"],"answer":1,"explanation":"Schoonspoelen en sorteren per materiaal helpt recycling te verbeteren en vervuiling te voorkomen."},
+      {"id":31,"question":"Waar laat je bouw- en sloopafval meestal achter?","choices":["Bij de glasbak","Bij het stort of speciale milieustraat/containers voor bouwafval","In de GFT-container","In de papierbak"],"answer":1,"explanation":"Groot bouwafval moet naar de milieustraat of afgescheiden containers gebracht worden voor juiste verwerking."},
+      {"id":32,"question":"Welk van de volgende items hoort niet in GFT?","choices":["Tuinafval","Eierschalen","Vet en bakolie","Fruit- en groenteresten"],"answer":2,"explanation":"Vet en olie horen niet in GFT; ze kunnen het composteerproces verstoren en moeten apart worden ingezameld."},
+      {"id":33,"question":"Wat is 'zero waste' (nul afval) in het kort?","choices":["Het volledig vermijden van elektriciteit","Een levensstijl waarbij je zo min mogelijk afval produceert","Een bedrijf dat afval verwerkt","Het verbranden van afval voor energie"],"answer":1,"explanation":"Zero waste richt zich op voorkomen van afval door minder te kopen, hergebruiken en repareren."},
+      {"id":34,"question":"Waar moet je een lege gasfles of verfblik met restproduct inleveren?","choices":["Bij het chemisch afval of milieustraat","In de PMD","In de papierbak","In de glasbak"],"answer":0,"explanation":"Gevaarlijk afval zoals gasflessen en verfafval moet naar het chemisch afvalpunt of milieustraat."},
+      {"id":35,"question":"Wat hoort niet bij circulariteit (circulaire economie)?","choices":["Herbruikbaarheid","Afval verminderen","Lineair: produceren, gebruiken, weggooien","Recyclen van materialen"],"answer":2,"explanation":"Circulariteit draait om hergebruik en minimaliseren van afval — niet de lineaire wegwerp-economie."},
+      {"id":36,"question":"Welk symbool staat vaak op producten die recyclebaar zijn?","choices":["Reddingsboei","Driehoek met pijlen (recycle-symbool)","Sterrencirkel","Mond met vork"],"answer":1,"explanation":"Het bekende recycle-symbool is een driehoek van pijlen; het geeft aan dat materiaal recyclebaar is."},
+      {"id":37,"question":"Welke van deze tips helpt je afval te verminderen op school of werk?","choices":["Gebruik wegwerpbekers","Neem herbruikbare drinkfles en brooddoos mee","Print alles dubbelzijdig","Altijd nieuwe pennen gebruiken"],"answer":1,"explanation":"Herbruikbare flessen en brooddozen verminderen wegwerpverpakkingen aanzienlijk."},
+      {"id":38,"question":"Is biologisch afbreekbaar plastic altijd goed voor het milieu?","choices":["Altijd, ongeacht de omstandigheden","Niet altijd — sommige breken alleen af onder specifieke omstandigheden en vervuilen als ze verkeerd worden weggegooid","Nee, het is altijd schadelijk","Ja, het lost instant op in water"],"answer":1,"explanation":"Biologisch afbreekbaar plastic heeft vaak specifieke composteervoorwaarden; in de natuur of vuilnisbelt breekt het niet altijd snel af."},
+      {"id":39,"question":"Waar hoort een lege metalen conservenblik (schoongemaakt) bij?","choices":["PMD/Metal","Glasbak","GFT","Papier"],"answer":0,"explanation":"Metalen blikken horen bij PMD of de metalen container, afhankelijk van lokale regels."},
+      {"id":40,"question":"Wat is één manier waarop gemeenten afvalinzameling verbeteren?","choices":["Minder containers plaatsen","Gevulde containers verbranden in het park","Gestructureerde scheiding en speciale inzamelpunten voor gevaarlijk afval","Afval op straat dumpen"],"answer":2,"explanation":"Gemeenten verbeteren inzameling door verschillende stromen gescheiden in te zamelen en speciale punten voor gevaarlijk afval te bieden."},
+      {"id":41,"question":"Wat hoort in een naaldcontainer of medisch afvalpunt (indien thuis aanwezig)?","choices":["Gebroken glas","Scherpe medische spullen zoals naalden","Papier en karton","GFT-afval"],"answer":1,"explanation":"Scherpe medische materialen moeten veilig worden ingezameld in speciale naaldcontainers om verwondingen te voorkomen."},
+      {"id":42,"question":"Waarom zijn microplastics een probleem?","choices":["Ze ruiken slecht","Ze breken af in kleine stukjes die in ecosystemen en voedselketens terechtkomen","Ze zijn voordelig voor planten","Ze lossen snel op in water"],"answer":1,"explanation":"Microplastics komen in ecosystemen en voedselketens terecht en kunnen schade veroorzaken op lange termijn."},
+      {"id":43,"question":"Wat is een milieustraat?","choices":["Een winkelstraat met groene bomen","Een locatie waar inwoners groot afval en speciale stromen kunnen inleveren","Een fietspad","Een speciale straat gemaakt van gerecycled plastic"],"answer":1,"explanation":"Een milieustraat (of afvalbrengstation) is de plek waar bewoners grof en gevaarlijk afval kunnen aanbieden."},
+      {"id":44,"question":"Hoe kun je batterijen herkennen die gescheiden moeten worden?","choices":["Ze zijn altijd rood","Ze bevatten chemische stoffen en het label toont dat het speciale verwerking nodig heeft","Alle batterijen zijn organisch","Batterijen horen in glas"],"answer":1,"explanation":"Batterijen hebben labels en symbolen; vanwege chemische inhoud moeten ze apart worden ingezameld."},
+      {"id":45,"question":"Wat is een goede opvolging voor kapotte meubels?","choices":["Weggooien in de GFT","Repareren, doneren of naar de milieustraat brengen","In het riool gooien","Verbranden in de tuin"],"answer":1,"explanation":"Repareren of doneren is duurzamer; anders naar milieustraat zodat materialen correct worden verwerkt."},
+      {"id":46,"question":"Welk materiaal is meestal niet recyclebaar via de huis-aan-huis PMD-inzameling?","choices":["Blikjes","Zachtplastic zoals folie en verpakkingen met veel vervuiling","Drinkenkartons","Schoongemaakt plastic flesje"],"answer":1,"explanation":"Sommige zachte plastics en sterk vervuilde verpakkingen worden niet altijd via PMD opgehaald en hebben aparte routes."},
+      {"id":47,"question":"Wat is de beste plek voor restafval dat gevaarlijke stoffen bevat (zoals olie of oplosmiddelen)?","choices":["GFT","Bij het chemisch afval of milieustraat","In de papierbak","In de glasbak"],"answer":1,"explanation":"Gevaarlijke stoffen moeten naar een chemisch afvalpunt of milieustraat voor veilige verwerking."},
+      {"id":48,"question":"Waarom is het belangrijk verpakkingsmateriaal te verminderen bij productontwerp?","choices":["Omdat het het product minder aantrekkelijk maakt","Het vermindert afval, bespaart grondstoffen en transportkosten","Omdat klanten meer willen","Het verhoogt de verkoopprijs drastisch"],"answer":1,"explanation":"Minder verpakking bespaart grondstoffen, vermindert afval en vermindert transportkosten en CO2-uitstoot."},
+      {"id":49,"question":"Wat kun je doen met oude dozen die nog heel zijn?","choices":["Direct weggooien","Hergebruiken voor opslag of hergebruiken/versturen of aanbieden bij kringloop","Ze in de tuin begraven","In brand steken"],"answer":1,"explanation":"Hergebruik van dozen spaart materiaal en is praktisch voor opslag of verzending; anders recycle."},
+      {"id":50,"question":"Welke kleine gedragsverandering helpt het meest om afval te verminderen?","choices":["Altijd alles kopen in plastic","Een herbruikbare beker en tas gebruiken","Alles dubbel inpakken","Nooit spullen repareren"],"answer":1,"explanation":"Herbruikbare bekers en tassen verminderen snel veel wegwerpverpakkingen en bekers."}
+    ];
+
+    // ----- UI references -----
+    const startBtn = document.getElementById('startBtn');
+    const numSelect = document.getElementById('numQuestions');
+    const shuffleCheck = document.getElementById('shuffleQ');
+    const startScreen = document.getElementById('start-screen');
+    const quizScreen = document.getElementById('quiz-screen');
+    const resultScreen = document.getElementById('result-screen');
+    const questionEl = document.getElementById('question');
+    const choicesEl = document.getElementById('choices');
+    const currentEl = document.getElementById('current');
+    const totalEl = document.getElementById('total');
+    const nextBtn = document.getElementById('nextBtn');
+    const explanationEl = document.getElementById('explanation');
+    const scoreText = document.getElementById('scoreText');
+    const playAgainBtn = document.getElementById('playAgainBtn');
+    const saveScoreBtn = document.getElementById('saveScoreBtn');
+    const playerNameInput = document.getElementById('playerName');
+    const highscoreList = document.getElementById('highscoreList');
+    const hsPreview = document.getElementById('hs-preview');
+    const clearHsBtn = document.getElementById('clearHsBtn');
+
+    let questions = [];
+    let quizQuestions = [];
+    let currentIndex = 0;
+    let score = 0;
+    let selected = null;
+
+    const HS_KEY = 'afvalquiz_highscores_v1';
+
+    // ----- helper functions -----
+    function shuffle(arr){
+      for(let i=arr.length-1;i>0;i--){
+        const j = Math.floor(Math.random()*(i+1));
+        [arr[i],arr[j]] = [arr[j],arr[i]];
+      }
+      return arr;
+    }
+
+    function formatScoreEntry(e){ return `${e.name} — ${e.score}/${e.total} (${e.date})`; }
+
+    function loadHighscores(){
+      try{
+        const raw = localStorage.getItem(HS_KEY);
+        if(!raw) return [];
+        return JSON.parse(raw);
+      }catch(e){ return []; }
+    }
+    function saveHighscores(list){
+      localStorage.setItem(HS_KEY, JSON.stringify(list));
+    }
+    function renderHighscores(targetEl, limit=10){
+      const list = loadHighscores().slice(0,limit);
+      if(list.length===0){ targetEl.innerHTML = '<p style="color:var(--muted)">Nog geen highscores.</p>'; return; }
+      if(targetEl === highscoreList){
+        targetEl.innerHTML = '';
+        list.forEach(it=>{
+          const li = document.createElement('li');
+          li.className = 'hs-item';
+          li.textContent = formatScoreEntry(it);
+          targetEl.appendChild(li);
+        });
+      } else {
+        // preview
+        targetEl.innerHTML = '<ol style="padding-left:18px;margin:0;color:var(--muted)">' + list.map(it => `<li>${escapeHtml(it.name)} — ${it.score}/${it.total}</li>`).join('') + '</ol>';
+      }
+    }
+
+    function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+    // ----- game flow -----
+    function startGame(){
+      questions = QUESTIONS.map(q=>({...q})); // copy
+      const n = parseInt(numSelect.value,10) || 10;
+      if(shuffleCheck.checked) shuffle(questions);
+      quizQuestions = questions.slice(0, Math.min(n, questions.length));
+      totalEl.textContent = quizQuestions.length;
+      currentIndex = 0;
+      score = 0;
+      startScreen.classList.add('hidden');
+      resultScreen.classList.add('hidden');
+      quizScreen.classList.remove('hidden');
+      showQuestion();
+    }
+
+    function showQuestion(){
+      selected = null;
+      nextBtn.disabled = true;
+      explanationEl.classList.add('hidden');
+      explanationEl.textContent = '';
+      const q = quizQuestions[currentIndex];
+      currentEl.textContent = currentIndex + 1;
+      questionEl.textContent = q.question;
+      choicesEl.innerHTML = '';
+      q.choices.forEach((c, i) => {
+        const li = document.createElement('li');
+        li.className = 'choice';
+        li.tabIndex = 0;
+        li.textContent = c;
+        li.addEventListener('click', () => selectChoice(i, li));
+        li.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') selectChoice(i, li);
+        });
+        choicesEl.appendChild(li);
+      });
+    }
+
+    function selectChoice(i, el){
+      if (selected !== null) return;
+      selected = i;
+      Array.from(choicesEl.children).forEach(ch => ch.classList.remove('selected'));
+      el.classList.add('selected');
+      revealAnswer();
+      nextBtn.disabled = false;
+    }
+
+    function revealAnswer(){
+      const q = quizQuestions[currentIndex];
+      const choiceEls = Array.from(choicesEl.children);
+      choiceEls.forEach((el, i) => {
+        if (i === q.answer) el.classList.add('correct');
+        if (selected === i && selected !== q.answer) el.classList.add('wrong');
+        el.setAttribute('aria-disabled','true');
+      });
+      if (selected === q.answer) score++;
+      explanationEl.innerHTML = `<strong>Uitleg:</strong> ${escapeHtml(q.explanation || 'Geen uitleg beschikbaar.')}`;
+      explanationEl.classList.remove('hidden');
+    }
+
+    function nextQuestion(){
+      currentIndex++;
+      if (currentIndex >= quizQuestions.length) {
+        showResult();
+      } else {
+        showQuestion();
+      }
+    }
+
+    function showResult(){
+      quizScreen.classList.add('hidden');
+      resultScreen.classList.remove('hidden');
+      scoreText.textContent = `Je scoorde ${score} van de ${quizQuestions.length} vragen. (${Math.round((score/quizQuestions.length)*100)}%)`;
+      playerNameInput.value = '';
+      renderHighscores(highscoreList, 20);
+    }
+
+    function saveScore(){
+      const name = (playerNameInput.value || 'Anoniem').trim().slice(0,40);
+      const list = loadHighscores();
+      const entry = {name, score, total: quizQuestions.length, date: new Date().toLocaleString()};
+      list.push(entry);
+      // sort by score desc then recent
+      list.sort((a,b)=> b.score - a.score || new Date(b.date) - new Date(a.date));
+      saveHighscores(list.slice(0,100));
+      renderHighscores(highscoreList, 20);
+      renderHighscores(hsPreview,3);
+      saveScoreBtn.textContent = 'Opgeslagen ✓';
+      setTimeout(()=> saveScoreBtn.textContent = 'Opslaan',900);
+    }
+
+    // ----- events -----
+    startBtn.addEventListener('click', startGame);
+    nextBtn.addEventListener('click', nextQuestion);
+    playAgainBtn.addEventListener('click', () => {
+      resultScreen.classList.add('hidden');
+      startScreen.classList.remove('hidden');
+    });
+    saveScoreBtn.addEventListener('click', saveScore);
+    clearHsBtn.addEventListener('click', () => {
+      if(confirm('Weet je zeker dat je alle highscores wilt verwijderen?')) {
+        saveHighscores([]);
+        renderHighscores(highscoreList,20);
+        renderHighscores(hsPreview,3);
+      }
+    });
+
+    // render preview on load
+    renderHighscores(hsPreview,3);
+    // accessibility: allow keyboard to confirm next with Enter when explanation shown
+    document.addEventListener('keydown', (e) => {
+      if(!quizScreen.classList.contains('hidden') && explanationEl && !explanationEl.classList.contains('hidden')) {
+        if(e.key === 'Enter') {
+          if(!nextBtn.disabled) nextBtn.click();
+        }
+      }
+    });
+  </script>
+</body>
+</html>

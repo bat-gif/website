@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Conway's Game of Life</title>
+  <style>
+    body { background: #222; color: #fff; font-family: sans-serif; text-align: center; }
+    #gameCanvas { background: #1a1a1a; margin-top: 20px; cursor: pointer; }
+    #controls { margin: 18px 0; }
+    button, input[type="range"] { margin: 0 10px; }
+    label { margin: 0 8px; }
+  </style>
+</head>
+<body>
+  <h1>Conway's Game of Life</h1>
+  <div id="controls">
+    <button id="startBtn">Start</button>
+    <button id="stopBtn">Stop</button>
+    <button id="stepBtn">Step</button>
+    <button id="clearBtn">Clear</button>
+    <button id="patternBtn">Random Pattern</button>
+    <button id="fullscreenBtn">Fullscreen</button>
+    <label>Speed: <input type="range" id="speedRange" min="50" max="1000" value="200"></label>
+    <label>Cell Size: <input type="range" id="sizeRange" min="4" max="40" value="10"></label>
+  </div>
+  <canvas id="gameCanvas" width="1200" height="800"></canvas>
+  <div style="margin-top:10px">
+    Click to toggle cells. Drag to paint.<br>
+    <b>Keyboard Shortcuts:</b>
+    Space = Start/Stop, S = Step, R = Random Pattern, C = Clear, F = Fullscreen
+  </div>
+
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    let width = canvas.width;
+    let height = canvas.height;
+    let cellSize = 10;
+    let cols = Math.floor(width / cellSize);
+    let rows = Math.floor(height / cellSize);
+
+    // Each cell stores 0 (dead) or {color: ...} (alive)
+    let grid = Array.from({length: rows}, () => Array(cols).fill(0));
+    let running = false;
+    let interval = null;
+    let speed = 200;
+
+    function randomColor() {
+      const h = Math.floor(Math.random() * 360);
+      const s = 70 + Math.random() * 30;
+      const l = 45 + Math.random() * 20;
+      return `hsl(${h},${s}%,${l}%)`;
+    }
+
+    function drawGrid() {
+      ctx.clearRect(0, 0, width, height);
+      ctx.strokeStyle = '#333';
+      for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+          if (grid[y][x]) {
+            ctx.fillStyle = grid[y][x].color;
+            ctx.fillRect(x * cellSize, y * cellSize, cellSize, cellSize);
+          }
+          ctx.strokeRect(x * cellSize, y * cellSize, cellSize, cellSize);
+        }
+      }
+    }
+
+    function getNeighbors(r, c) {
+      let count = 0;
+      let lastColor = null;
+      for (let y = -1; y <= 1; y++) {
+        for (let x = -1; x <= 1; x++) {
+          if (y === 0 && x === 0) continue;
+          let ny = r + y;
+          let nx = c + x;
+          if (ny >= 0 && ny < rows && nx >= 0 && nx < cols) {
+            if (grid[ny][nx]) {
+              count++;
+              lastColor = grid[ny][nx].color;
+            }
+          }
+        }
+      }
+      return {count, lastColor};
+    }
+
+    function step() {
+      const next = Array.from({length: rows}, () => Array(cols).fill(0));
+      for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+          const {count, lastColor} = getNeighbors(y, x);
+          if (grid[y][x]) {
+            if (count === 2 || count === 3) {
+              next[y][x] = {color: grid[y][x].color};
+            } else {
+              next[y][x] = 0;
+            }
+          } else {
+            if (count === 3) {
+              next[y][x] = {color: randomColor()};
+            }
+          }
+        }
+      }
+      grid = next;
+      drawGrid();
+    }
+
+    function start() {
+      if (!running) {
+        running = true;
+        interval = setInterval(step, speed);
+      }
+    }
+    function stop() {
+      running = false;
+      clearInterval(interval);
+    }
+
+    function toggleStartStop() {
+      running ? stop() : start();
+    }
+
+    document.getElementById('startBtn').onclick = start;
+    document.getElementById('stopBtn').onclick = stop;
+    document.getElementById('stepBtn').onclick = () => { stop(); step(); };
+    document.getElementById('clearBtn').onclick = clearGrid;
+    document.getElementById('patternBtn').onclick = randomPattern;
+    document.getElementById('speedRange').oninput = function() {
+      speed = this.value;
+      if (running) {
+        stop();
+        start();
+      }
+    };
+
+    // Cell size slider logic
+    const sizeSlider = document.getElementById('sizeRange');
+    sizeSlider.oninput = function() {
+      const newSize = parseInt(this.value, 10);
+      if (cellSize === newSize) return;
+      // Save pattern as best as possible
+      const prevCellSize = cellSize;
+      const prevCols = cols;
+      const prevRows = rows;
+      const prevGrid = grid;
+      cellSize = newSize;
+      cols = Math.floor(width / cellSize);
+      rows = Math.floor(height / cellSize);
+      // Map previous grid to new grid (scale pattern)
+      let newGrid = Array.from({length: rows}, () => Array(cols).fill(0));
+      for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+          // Find the closest cell in the old grid
+          const oldY = Math.floor(y * prevRows / rows);
+          const oldX = Math.floor(x * prevCols / cols);
+          if (prevGrid[oldY] && prevGrid[oldY][oldX]) {
+            newGrid[y][x] = prevGrid[oldY][oldX];
+          }
+        }
+      }
+      grid = newGrid;
+      drawGrid();
+    };
+
+    // Improved random pattern for large grids: density scales with cell count, but limit total alive cells
+    function randomPattern() {
+      stop();
+      grid = Array.from({length: rows}, () => Array(cols).fill(0));
+      // For huge grids, limit the number of live cells for performance and visual clarity
+      // Fill about 10% of the cells, but with a max of 12,000 alive cells
+      const totalCells = rows * cols;
+      const maxAlive = Math.min(Math.floor(totalCells * 0.1), 12000);
+      let alivePlaced = 0;
+
+      // Make a shuffled list of all possible cell indices for uniformly random selection
+      const indices = [];
+      for (let i = 0; i < totalCells; i++) indices.push(i);
+      for (let i = indices.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [indices[i], indices[j]] = [indices[j], indices[i]];
+      }
+
+      for (let n = 0; n < maxAlive; n++) {
+        const idx = indices[n];
+        const y = Math.floor(idx / cols);
+        const x = idx % cols;
+        grid[y][x] = {color: randomColor()};
+      }
+      drawGrid();
+    }
+
+    function clearGrid() {
+      stop();
+      grid = Array.from({length: rows}, () => Array(cols).fill(0));
+      drawGrid();
+    }
+
+    // Fullscreen logic
+    const fullscreenBtn = document.getElementById('fullscreenBtn');
+    let prevWidth = width;
+    let prevHeight = height;
+    let prevCols = cols;
+    let prevRows = rows;
+    let prevGrid = null;
+
+    function enterFullscreen() {
+      // Save current state
+      prevWidth = width;
+      prevHeight = height;
+      prevCols = cols;
+      prevRows = rows;
+      prevGrid = grid.map(row => row.slice());
+
+      if (canvas.requestFullscreen) {
+        canvas.requestFullscreen();
+      } else if (canvas.webkitRequestFullscreen) { // Safari
+        canvas.webkitRequestFullscreen();
+      } else if (canvas.msRequestFullscreen) { // IE11
+        canvas.msRequestFullscreen();
+      }
+    }
+
+    function exitFullscreen() {
+      if (document.exitFullscreen) {
+        document.exitFullscreen();
+      } else if (document.webkitExitFullscreen) { // Safari
+        document.webkitExitFullscreen();
+      } else if (document.msExitFullscreen) { // IE11
+        document.msExitFullscreen();
+      }
+    }
+
+    fullscreenBtn.onclick = function() {
+      if (
+        document.fullscreenElement === canvas ||
+        document.webkitFullscreenElement === canvas ||
+        document.msFullscreenElement === canvas
+      ) {
+        exitFullscreen();
+      } else {
+        enterFullscreen();
+      }
+    };
+
+    function resizeCanvasToFullscreen() {
+      // Only resize if in fullscreen
+      if (
+        document.fullscreenElement === canvas ||
+        document.webkitFullscreenElement === canvas ||
+        document.msFullscreenElement === canvas
+      ) {
+        width = window.screen.width;
+        height = window.screen.height;
+        canvas.width = width;
+        canvas.height = height;
+        cols = Math.floor(width / cellSize);
+        rows = Math.floor(height / cellSize);
+
+        // New grid: copy previous content to the new grid if possible
+        let newGrid = Array.from({length: rows}, () => Array(cols).fill(0));
+        for (let y = 0; y < Math.min(rows, prevRows); y++) {
+          for (let x = 0; x < Math.min(cols, prevCols); x++) {
+            newGrid[y][x] = prevGrid && prevGrid[y] && prevGrid[y][x] ? prevGrid[y][x] : 0;
+          }
+        }
+        grid = newGrid;
+        drawGrid();
+      }
+    }
+
+    function resizeCanvasToNormal() {
+      width = prevWidth;
+      height = prevHeight;
+      canvas.width = width;
+      canvas.height = height;
+      cols = prevCols;
+      rows = prevRows;
+
+      // Restore previous grid
+      grid = prevGrid.map(row => row.slice());
+      drawGrid();
+    }
+
+    // Listen for fullscreen change
+    document.addEventListener('fullscreenchange', function() {
+      if (
+        document.fullscreenElement === canvas ||
+        document.webkitFullscreenElement === canvas ||
+        document.msFullscreenElement === canvas
+      ) {
+        resizeCanvasToFullscreen();
+        fullscreenBtn.textContent = "Exit Fullscreen";
+      } else {
+        resizeCanvasToNormal();
+        fullscreenBtn.textContent = "Fullscreen";
+      }
+    });
+
+    // Mouse interaction
+    let mouseDown = false;
+    canvas.onmousedown = e => mouseDown = true;
+    canvas.onmouseup = e => mouseDown = false;
+    canvas.onmouseleave = e => mouseDown = false;
+    function paintCell(e) {
+      if (!mouseDown && e.type !== 'click') return;
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.floor((e.clientX - rect.left) / cellSize);
+      const y = Math.floor((e.clientY - rect.top) / cellSize);
+      if (x >= 0 && x < cols && y >= 0 && y < rows) {
+        if (!grid[y][x]) {
+          grid[y][x] = {color: randomColor()};
+        } else {
+          grid[y][x] = 0;
+        }
+        drawGrid();
+      }
+    }
+    canvas.onmousemove = paintCell;
+    canvas.onclick = paintCell;
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', function(e) {
+      if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return; // don't interfere with inputs
+      if (e.code === 'Space') {
+        toggleStartStop();
+        e.preventDefault();
+      } else {
+        const key = e.key.toLowerCase();
+        if (key === 's') {
+          stop();
+          step();
+          e.preventDefault();
+        } else if (key === 'r') {
+          randomPattern();
+          e.preventDefault();
+        } else if (key === 'c') {
+          clearGrid();
+          e.preventDefault();
+        } else if (key === 'f') {
+          fullscreenBtn.click();
+          e.preventDefault();
+        }
+      }
+    });
+
+    drawGrid();
+  </script>
+</body>
+</html>

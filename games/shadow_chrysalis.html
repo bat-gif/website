@@ -1,0 +1,2188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>In the Shadow of Chrysalis</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+  * { margin:0; padding:0; box-sizing:border-box; image-rendering: pixelated; }
+  body {
+    background: #04060a;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    min-height: 100vh;
+    font-family: 'Press Start 2P', monospace;
+    overflow: hidden;
+    cursor: none;
+  }
+  #wrap {
+    position: relative;
+    width: 640px; height: 480px;
+  }
+  canvas { display: block; image-rendering: pixelated; }
+  /* CRT overlay */
+  #crt {
+    position: absolute; top:0; left:0; width:100%; height:100%;
+    pointer-events: none; z-index: 100;
+    background:
+      repeating-linear-gradient(
+        0deg,
+        rgba(0,0,0,0.12) 0px,
+        rgba(0,0,0,0.12) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+    mix-blend-mode: multiply;
+  }
+  /* Custom cursor */
+  #cursor {
+    position: fixed; width: 8px; height: 8px;
+    background: #c8a86b; pointer-events: none;
+    z-index: 9999; transform: translate(-50%,-50%);
+    image-rendering: pixelated;
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c" width="640" height="480"></canvas>
+  <div id="crt"></div>
+</div>
+<div id="cursor"></div>
+
+<script>
+'use strict';
+// ═══════════════════════════════════════════════════════════
+//  IN THE SHADOW OF CHRYSALIS
+//  A pixel-art stealth RPG set in the Chrysalis Corporation world
+// ═══════════════════════════════════════════════════════════
+
+const CV = document.getElementById('c');
+const cx = CV.getContext('2d');
+cx.imageSmoothingEnabled = false;
+
+// Custom cursor
+document.addEventListener('mousemove', e => {
+  const cur = document.getElementById('cursor');
+  cur.style.left = e.clientX + 'px';
+  cur.style.top = e.clientY + 'px';
+});
+
+// ─── PALETTE ─────────────────────────────────────────────────
+const COL = {
+  void:    '#04060a',
+  bg:      '#080d12',
+  floor1:  '#0d1a20',
+  floor2:  '#0f1e25',
+  floor3:  '#111f26',
+  wall:    '#0a0f14',
+  wallTop: '#1a2f3f',
+  wallLit: '#1f3a4f',
+  concrete:'#141c1f',
+  concLit: '#1e2c30',
+  carpet:  '#0e1a0e',
+  carpLit: '#142014',
+  lab:     '#0a100f',
+  labLit:  '#0f1a18',
+  server:  '#08100e',
+  servLit: '#0d1a16',
+  player:  '#c8a86b',
+  playerSh:'#8a7048',
+  shadow:  'rgba(0,0,0,0.85)',
+  light:   'rgba(255,220,140,0.09)',
+  lightHi: 'rgba(255,220,140,0.22)',
+  guard1:  '#3a6a3a',
+  guard2:  '#2a4a2a',
+  guardAlt:'#cc2222',
+  alert:   '#ff4400',
+  amber:   '#c8a86b',
+  amberLo: '#7a6030',
+  green:   '#3aff6a',
+  greenDk: '#1a6030',
+  red:     '#ff3030',
+  cyan:    '#30d0d0',
+  white:   '#e8e0cc',
+  gray:    '#3a4a3a',
+  darkGray:'#1a2020',
+  terminal:'#001408',
+  termTxt: '#2aff5a',
+  termDim: '#0a4020',
+  gold:    '#d4a840',
+  goldDk:  '#7a5820',
+  blue:    '#3060c0',
+  blueLo:  '#182848',
+  purple:  '#5030a0',
+  purpleLo:'#1a0c30',
+  danger:  '#cc1a1a',
+  dangerLo:'#300808',
+  evidence:'#f0d060',
+  evidLo:  '#604810',
+  door:    '#1a2a1a',
+  doorLit: '#2a4a2a',
+  npc1:    '#a07050',
+  npc2:    '#706050',
+  npc3:    '#8a9a8a',
+};
+
+// ─── GAME STATE ──────────────────────────────────────────────
+const TILE = 16;
+const GW = 40, GH = 30; // grid width/height in tiles → 640×480
+
+let G = {
+  scene: 'title',  // title | intro | play | dialogue | inventory | gameover | win
+  tick: 0,
+  fadeAlpha: 1,
+  fadeDir: -1, // -1 = fade in, 1 = fade out
+  fadeCb: null,
+
+  // Map
+  mapId: 0,
+  camX: 0, camY: 0,
+
+  // Player
+  px: 5*TILE+8, py: 14*TILE+8,
+  pdir: 2, // 0=up,1=right,2=down,3=left
+  pframe: 0, pFrameTimer: 0,
+  pMoving: false,
+  pStamina: 100, pMaxStamina: 100,
+  pDetect: 0, pDetectMax: 100,
+  detected: false, detectedTimer: 0,
+
+  // Input
+  keys: {},
+  keysPrev: {},
+
+  // Evidence
+  evidenceTotal: 8, evidenceFound: [],
+  inventory: [],
+
+  // Dialogue
+  dlgLines: [], dlgIdx: 0, dlgSpeaker: '',
+  dlgCb: null,
+
+  // Guards
+  guards: [],
+
+  // Objects
+  objects: [],
+  doors: [],
+  triggers: [],
+
+  // UI
+  notification: '', notifTimer: 0,
+
+  // Story
+  chapter: 0, chapterName: '',
+
+  particles: [],
+};
+
+// ─── INPUT ───────────────────────────────────────────────────
+const KEY = {};
+let KEYprev = {};
+document.addEventListener('keydown', e => {
+  KEY[e.code] = true;
+  if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))
+    e.preventDefault();
+});
+document.addEventListener('keyup', e => { KEY[e.code] = false; });
+
+function keyJustPressed(code) {
+  return KEY[code] && !KEYprev[code];
+}
+
+// ─── MATH UTILS ──────────────────────────────────────────────
+function v2(x,y){ return {x,y}; }
+function dst(ax,ay,bx,by){ return Math.hypot(ax-bx,ay-by); }
+function lerp(a,b,t){ return a+(b-a)*t; }
+function clamp(v,lo,hi){ return Math.max(lo,Math.min(hi,v)); }
+function rng(lo,hi){ return lo+Math.random()*(hi-lo); }
+function irng(lo,hi){ return Math.floor(rng(lo,hi+1)); }
+
+// ─── DRAWING PRIMITIVES ──────────────────────────────────────
+function fr(x,y,w,h,c){ cx.fillStyle=c; cx.fillRect(~~x,~~y,w,h); }
+function sr(x,y,w,h,c){ cx.strokeStyle=c; cx.strokeRect(~~x+.5,~~y+.5,w-1,h-1); }
+
+function px8(x,y,c){ cx.fillStyle=c; cx.fillRect(~~x,~~y,1,1); }
+
+function txt(str,x,y,col,sz){
+  cx.fillStyle=col;
+  cx.font=`${sz||7}px 'Press Start 2P'`;
+  cx.fillText(str,~~x,~~y);
+}
+function txtCenter(str,y,col,sz){
+  cx.fillStyle=col;
+  cx.font=`${sz||7}px 'Press Start 2P'`;
+  const w=cx.measureText(str).width;
+  cx.fillText(str,~~(320-w/2),~~y);
+}
+function txtRight(str,x,y,col,sz){
+  cx.fillStyle=col;
+  cx.font=`${sz||7}px 'Press Start 2P'`;
+  const w=cx.measureText(str).width;
+  cx.fillText(str,~~(x-w),~~y);
+}
+
+// ─── PIXEL ART SPRITES ───────────────────────────────────────
+// Each sprite: array of [x,y,w,h,color] relative rects, drawn at pixel scale
+
+function drawPlayer(wx,wy,dir,frame,moving){
+  const x=~~wx, y=~~wy;
+  const f=moving ? Math.floor(frame/8)%4 : 0;
+  // Shadow
+  cx.globalAlpha=0.35;
+  fr(x-6,y+6,12,4,COL.void);
+  cx.globalAlpha=1;
+  // Body - cloak/coat
+  const bodyCol = COL.player;
+  const darkCol = COL.playerSh;
+  const coatCol = '#3a2e1e';
+  const coatDk  = '#241c10';
+  // Legs animation
+  if(dir===0||dir===2){ // up/down
+    const legOff = moving ? [0,-2,1,2,1,-2][f%3] : 0;
+    fr(x-3,y+3,2,4,coatDk);
+    fr(x+1,y+3+legOff,2,4,coatDk);
+  } else {
+    fr(x-2,y+3,2,4,coatDk);
+    fr(x,y+3+(moving?(f%2===0?-1:1):0),2,4,coatDk);
+  }
+  // Coat body
+  fr(x-4,y-4,8,8,coatCol);
+  fr(x-3,y-3,6,6,coatCol);
+  // Collar highlight
+  fr(x-2,y-4,4,2,COL.white);
+  // Head
+  fr(x-3,y-10,6,6,bodyCol);
+  // Hair
+  fr(x-3,y-12,6,3,darkCol);
+  fr(x-3,y-10,1,2,darkCol);
+  fr(x+2,y-10,1,2,darkCol);
+  // Face direction
+  if(dir===2){ // facing down
+    fr(x-1,y-8,1,1,'#1a0f08');
+    fr(x+1,y-8,1,1,'#1a0f08');
+    fr(x-1,y-6,3,1,'#1a0f08');
+  } else if(dir===0){ // up
+    fr(x-1,y-10,6,1,darkCol);
+  } else if(dir===1){ // right
+    fr(x+2,y-8,1,1,'#1a0f08');
+    fr(x+2,y-6,2,1,'#1a0f08');
+  } else { // left
+    fr(x-3,y-8,1,1,'#1a0f08');
+    fr(x-4,y-6,2,1,'#1a0f08');
+  }
+  // Bag / equipment
+  if(dir===3){
+    fr(x+2,y-2,3,5,'#5a4020');
+    fr(x+3,y-1,2,3,'#3a2810');
+  } else if(dir===1){
+    fr(x-5,y-2,3,5,'#5a4020');
+    fr(x-5,y-1,2,3,'#3a2810');
+  }
+}
+
+function drawGuard(wx,wy,dir,frame,alerted,col){
+  const x=~~wx, y=~~wy;
+  const f=Math.floor(frame/10)%2;
+  const bc = alerted ? COL.guardAlt : (col||COL.guard1);
+  const dk = alerted ? '#7a0a0a' : COL.guard2;
+  // Shadow
+  cx.globalAlpha=0.3; fr(x-5,y+7,10,3,COL.void); cx.globalAlpha=1;
+  // Legs
+  if(dir===0||dir===2){
+    fr(x-3,y+3,2,5,dk); fr(x+1,y+3+(f?-1:1),2,5,dk);
+  } else {
+    fr(x-2,y+3,2,5,dk); fr(x,y+3+(f?1:0),2,5,dk);
+  }
+  // Body (uniform)
+  fr(x-4,y-5,8,9,bc);
+  // Belt
+  fr(x-4,y+2,8,2,dk);
+  // Shoulder pads
+  fr(x-5,y-5,2,4,dk); fr(x+3,y-5,2,4,dk);
+  // Head / helmet
+  fr(x-3,y-11,6,7,dk);
+  fr(x-2,y-13,4,3,dk);
+  // Visor
+  if(dir===2) fr(x-2,y-9,4,2,alerted?'#ff8800':'#30a030');
+  else if(dir===0) fr(x-2,y-13,4,1,alerted?'#ff8800':'#30a030');
+  else if(dir===1) { fr(x+1,y-11,2,2,alerted?'#ff8800':'#30a030'); }
+  else { fr(x-3,y-11,2,2,alerted?'#ff8800':'#30a030'); }
+  // Gun/baton
+  if(dir===1) fr(x+4,y-2,6,2,COL.darkGray);
+  else if(dir===3) fr(x-10,y-2,6,2,COL.darkGray);
+}
+
+function drawNPC(wx,wy,dir,frame,skinCol,hairCol,clothCol){
+  const x=~~wx, y=~~wy;
+  const sk = skinCol||COL.npc1;
+  const hr = hairCol||'#3a2010';
+  const cl = clothCol||COL.npc2;
+  const f=Math.floor(frame/14)%2;
+  cx.globalAlpha=0.25; fr(x-4,y+7,9,3,COL.void); cx.globalAlpha=1;
+  fr(x-2,y+3,2,5,cl); fr(x,y+3+(f?1:0),2,5,cl);
+  fr(x-3,y-5,7,9,cl);
+  fr(x-3,y-11,6,7,sk);
+  fr(x-2,y-13,4,3,hr);
+  if(dir===2){ fr(x-1,y-9,1,1,'#1a0f08'); fr(x+1,y-9,1,1,'#1a0f08'); }
+}
+
+// ─── TILE RENDERER ───────────────────────────────────────────
+// Tile IDs
+const T = {
+  EMPTY:  0,
+  FLOOR:  1,  FLOOR2: 2,  CARPET: 3,  LAB:   4,  SERVER: 5,
+  WALL:   10, WALL_N: 11, WALL_E: 12, WALL_S: 13, WALL_W: 14,
+  WALLTL: 15, WALLTR: 16, WALLBL: 17, WALLBR: 18,
+  DOOR:   20, DOOR_H: 21,
+  TERM:   30, DESK:   31, SHELF:  32, LOCKER: 33, BED:    34,
+  PIPE:   40, VENT:   41, CRATE:  42, BARREL: 43,
+  WINDOW: 50, GLASS:  51,
+  LIGHT:  60, DRAIN:  61, GRATE:  62,
+  STAIRS_D: 70, STAIRS_U: 71,
+};
+
+// Maps storage
+const MAPS = {};
+
+// Draw a single tile
+function drawTile(tid, px, py, lit){
+  const x=~~px, y=~~py;
+  switch(tid){
+    case T.FLOOR:
+      fr(x,y,TILE,TILE, lit?COL.floor2:COL.floor1);
+      if((Math.floor(px/TILE)+Math.floor(py/TILE))%7===0){
+        fr(x+6,y+6,2,2,lit?COL.floor3:'#0a1018');
+      }
+      break;
+    case T.FLOOR2:
+      fr(x,y,TILE,TILE, lit?COL.concLit:COL.concrete);
+      fr(x,y,TILE,1,'#0a0e12');
+      fr(x,y,1,TILE,'#0a0e12');
+      break;
+    case T.CARPET:
+      fr(x,y,TILE,TILE, lit?COL.carpLit:COL.carpet);
+      if((Math.floor(px/TILE)*3+Math.floor(py/TILE))%5===0){
+        fr(x+4,y+4,8,8,lit?'#122214':'#0c180c');
+      }
+      break;
+    case T.LAB:
+      fr(x,y,TILE,TILE, lit?COL.labLit:COL.lab);
+      fr(x,y+15,TILE,1,'#080e0c');
+      fr(x+15,y,1,TILE,'#080e0c');
+      break;
+    case T.SERVER:
+      fr(x,y,TILE,TILE, lit?COL.servLit:COL.server);
+      fr(x+2,y+2,12,12,lit?'#0c1412':'#080e0c');
+      break;
+    case T.WALL:
+      fr(x,y,TILE,TILE,COL.wall);
+      fr(x,y,TILE,3,COL.wallTop);
+      fr(x,y,1,TILE,'#060a0e');
+      fr(x+15,y,1,TILE,'#060a0e');
+      // stone texture
+      if(Math.floor(py/TILE)%3===0) fr(x+2,y+6,12,2,COL.wallLit);
+      break;
+    case T.WALL_N:
+      fr(x,y,TILE,TILE,COL.wall);
+      fr(x,y,TILE,4,COL.wallTop);
+      break;
+    case T.DOOR: case T.DOOR_H:
+      fr(x,y,TILE,TILE,COL.door);
+      fr(x+2,y+2,12,12,COL.doorLit);
+      fr(x+6,y+5,4,8,COL.floor2);
+      fr(x+7,y+8,2,2,COL.gold);
+      break;
+    case T.TERM:
+      fr(x,y,TILE,TILE,COL.floor2);
+      fr(x+2,y+2,12,10,COL.terminal);
+      fr(x+2,y+2,12,2,COL.termDim);
+      if(Math.sin(G.tick*0.08)>0){
+        fr(x+3,y+5,10,1,COL.termDim);
+        fr(x+3,y+7,7,1,COL.termDim);
+        fr(x+3,y+9,9,1,COL.termDim);
+      }
+      fr(x+4,y+13,8,2,COL.darkGray);
+      break;
+    case T.DESK:
+      fr(x,y,TILE,TILE,COL.floor2);
+      fr(x+1,y+3,14,10,'#2a1e10');
+      fr(x+1,y+3,14,2,'#3a2a14');
+      fr(x+2,y+5,5,6,'#201408');
+      fr(x+8,y+5,5,6,'#201408');
+      break;
+    case T.SHELF:
+      fr(x,y,TILE,TILE,COL.floor2);
+      fr(x+1,y+1,14,14,'#1a1208');
+      fr(x+1,y+3,14,2,'#261a0c');
+      fr(x+1,y+8,14,2,'#261a0c');
+      fr(x+1,y+13,14,2,'#261a0c');
+      // books
+      const bc=['#3a1010','#103a10','#10103a','#3a3a10'];
+      for(let i=0;i<4;i++) fr(x+2+i*3,y+4,2,2,bc[i]);
+      break;
+    case T.LOCKER:
+      fr(x,y,TILE,TILE,COL.floor2);
+      fr(x+2,y+1,12,14,'#1a2a1a');
+      fr(x+2,y+1,12,1,'#2a3a2a');
+      fr(x+2,y+8,12,1,'#2a3a2a');
+      fr(x+7,y+4,2,3,COL.gold);
+      fr(x+7,y+10,2,3,COL.gold);
+      break;
+    case T.CRATE:
+      fr(x,y,TILE,TILE,COL.floor2);
+      fr(x+1,y+4,14,10,'#2a1e08');
+      fr(x+1,y+4,14,2,'#3a2a10');
+      fr(x+6,y+6,4,6,'#1a1208');
+      break;
+    case T.PIPE:
+      fr(x,y,TILE,TILE,COL.floor2);
+      fr(x+4,y,8,TILE,'#1a2828');
+      fr(x+5,y,6,TILE,'#202e2e');
+      fr(x+6,y,4,TILE,'#1e2c2c');
+      break;
+    case T.VENT:
+      fr(x,y,TILE,TILE,COL.floor2);
+      fr(x+1,y+1,14,14,COL.darkGray);
+      fr(x+3,y+3,2,10,COL.gray);
+      fr(x+7,y+3,2,10,COL.gray);
+      fr(x+11,y+3,2,10,COL.gray);
+      fr(x+1,y+1,14,2,COL.gray);
+      break;
+    case T.WINDOW:
+      fr(x,y,TILE,TILE,COL.wall);
+      fr(x+2,y+2,12,12,'#0a1420');
+      fr(x+2,y+2,12,12,'rgba(30,80,120,0.3)');
+      fr(x+7,y+2,2,12,'#0a1420');
+      fr(x+2,y+7,12,2,'#0a1420');
+      fr(x+4,y+4,4,4,'rgba(80,160,200,0.15)');
+      break;
+    case T.LIGHT:
+      fr(x,y,TILE,TILE,COL.floor2);
+      fr(x+2,y+2,12,5,'#c0a020');
+      fr(x+4,y+4,8,2,'#f0d030');
+      break;
+    case T.STAIRS_D:
+      fr(x,y,TILE,TILE,COL.floor2);
+      for(let s=0;s<4;s++){
+        fr(x+s*2,y+s*3,TILE-s*4,3,`rgb(${18+s*4},${28+s*5},${32+s*5})`);
+        fr(x+s*2,y+s*3,TILE-s*4,1,`rgb(${30+s*5},${45+s*7},${52+s*7})`);
+      }
+      fr(x+2,y,12,2,COL.gold);
+      break;
+    default:
+      if(tid!==0) fr(x,y,TILE,TILE,'#0a0a10');
+  }
+}
+
+// ─── MAP DEFINITIONS ─────────────────────────────────────────
+function makeMap(w,h){
+  return {
+    w, h,
+    tiles: new Uint8Array(w*h),
+    objects: [],
+    guards: [],
+    triggers: [],
+    npcs: [],
+    name: '',
+    ambientLight: 0.3,
+    music: 'none',
+  };
+}
+function setT(map,x,y,t){
+  if(x<0||y<0||x>=map.w||y>=map.h) return;
+  map.tiles[y*map.w+x]=t;
+}
+function getT(map,x,y){
+  if(x<0||y<0||x>=map.w||y>=map.h) return T.WALL;
+  return map.tiles[y*map.w+x];
+}
+function fillRect(map,x,y,w,h,t){
+  for(let r=y;r<y+h;r++) for(let c=x;c<x+w;c++) setT(map,c,r,t);
+}
+function hline(map,y,x1,x2,t){ for(let c=x1;c<=x2;c++) setT(map,c,y,t); }
+function vline(map,x,y1,y2,t){ for(let r=y1;r<=y2;r++) setT(map,x,r,t); }
+
+// ─────────────────────────────────────────────────────────────
+//  MAP 0: Lausanne streets — exterior approach
+// ─────────────────────────────────────────────────────────────
+function buildMap0(){
+  const map = makeMap(40,30);
+  map.name = 'LAUSANNE — APPROACH';
+  map.ambientLight = 0.6;
+  // Street floor
+  fillRect(map, 0,0, 40,30, T.FLOOR2);
+  // Pavement border top/bottom
+  fillRect(map, 0,0, 40,3, T.WALL);
+  fillRect(map, 0,27,40,3, T.WALL);
+  // Left wall (building face)
+  fillRect(map, 0,3, 3,24, T.WALL);
+  // Windows in left building
+  setT(map,1,5,T.WINDOW); setT(map,1,8,T.WINDOW); setT(map,1,11,T.WINDOW);
+  setT(map,1,15,T.WINDOW); setT(map,1,18,T.WINDOW); setT(map,1,21,T.WINDOW);
+  // Right edge (open street / park)
+  fillRect(map, 37,3, 3,24, T.CARPET); // hedge
+  // Crates along right
+  setT(map,36,5,T.CRATE); setT(map,36,8,T.CRATE);
+  // Manhole / grate in middle street
+  setT(map,20,14,T.GRATE); setT(map,20,15,T.GRATE);
+  // Entrance (Chrysalis lobby building)
+  fillRect(map, 30,8, 10,14, T.WALL);
+  fillRect(map, 31,9, 8,12, T.FLOOR2);
+  // Lobby door
+  setT(map,34,21,T.DOOR); setT(map,35,21,T.DOOR);
+  // Security checkpoint
+  setT(map,32,18,T.DESK); setT(map,33,18,T.DESK);
+  // Pillars on building face
+  setT(map,30,9,T.WALL); setT(map,30,14,T.WALL); setT(map,30,19,T.WALL);
+  // Street lamps
+  setT(map,10,3,T.LIGHT); setT(map,10,26,T.LIGHT);
+  setT(map,22,3,T.LIGHT); setT(map,22,26,T.LIGHT);
+  // Guard patrol (exterior)
+  map.guards.push({
+    x:18*TILE+8, y:14*TILE+8, dir:1, frame:0,
+    patrol: [{x:8*TILE+8,y:14*TILE+8},{x:28*TILE+8,y:14*TILE+8}],
+    patrolIdx:0, speed:0.8, alerted:false, alertTimer:0,
+    sightRange:80, sightAngle:Math.PI/3, id:'g0'
+  });
+  // Objects
+  map.objects.push({
+    type:'evidence', x:6*TILE+8, y:8*TILE+8,
+    id:'ev0',
+    title:'CRUSHED FLYER',
+    text:[
+      '"CHRYSALIS CORP OPEN DAY"',
+      'stamped CANCELLED in red.',
+      'Someone has written in the',
+      'margin: "they know we\'re",',
+      '"coming — ADE"',
+    ],
+    taken:false
+  });
+  map.objects.push({
+    type:'npc', x:12*TILE+8, y:14*TILE+8,
+    id:'npc_bystander',
+    dir:3, frame:0,
+    skin:COL.npc2, hair:'#604030', cloth:'#303050',
+    dialogue:[
+      ['PASSERBY','They\'ve had extra guards since the'],
+      ['PASSERBY','Drevkov story broke.'],
+      ['PASSERBY','Something happened in there.'],
+      ['PASSERBY','Nobody talks about it.'],
+    ],
+    spoken:false
+  });
+  // Trigger: enter lobby door → go to map 1
+  map.triggers.push({
+    x:34*TILE, y:21*TILE, w:2*TILE, h:TILE,
+    action:'map', target:1, toX:4, toY:14,
+    label:'CHRYSALIS HQ — LOBBY'
+  });
+  return map;
+}
+
+// ─────────────────────────────────────────────────────────────
+//  MAP 1: Chrysalis HQ — Lobby
+// ─────────────────────────────────────────────────────────────
+function buildMap1(){
+  const map = makeMap(40,30);
+  map.name = 'CHRYSALIS HQ — LOBBY';
+  map.ambientLight = 0.5;
+  // Outer walls
+  fillRect(map,0,0,40,2,T.WALL);
+  fillRect(map,0,28,40,2,T.WALL);
+  fillRect(map,0,2,2,26,T.WALL);
+  fillRect(map,38,2,2,26,T.WALL);
+  // Lobby floor (carpet)
+  fillRect(map,2,2,36,26,T.CARPET);
+  // Reception desk — center
+  fillRect(map,14,12,12,4,T.DESK);
+  // Logo area on back wall
+  setT(map,17,3,T.WALL); setT(map,18,3,T.WALL); setT(map,19,3,T.WALL);
+  setT(map,20,3,T.WALL); setT(map,21,3,T.WALL); setT(map,22,3,T.WALL);
+  // Windows left and right
+  for(let r=4;r<26;r+=3){ setT(map,2,r,T.WINDOW); setT(map,37,r,T.WINDOW); }
+  // Chairs / seating area left
+  fillRect(map,4,5,4,4,T.DESK);
+  fillRect(map,4,20,4,4,T.DESK);
+  // Plants (crates)
+  setT(map,3,4,T.CRATE); setT(map,3,24,T.CRATE);
+  setT(map,36,4,T.CRATE); setT(map,36,24,T.CRATE);
+  // Security terminal
+  setT(map,35,13,T.TERM);
+  setT(map,35,14,T.TERM);
+  // Corridor to elevator — right side
+  fillRect(map,32,8,6,4,T.FLOOR2);
+  fillRect(map,32,18,6,4,T.FLOOR2);
+  // Elevator doors
+  setT(map,37,9,T.DOOR); setT(map,37,10,T.DOOR);
+  setT(map,37,19,T.DOOR); setT(map,37,20,T.DOOR);
+  // Stairwell left
+  fillRect(map,2,10,4,10,T.FLOOR2);
+  setT(map,2,13,T.STAIRS_D); setT(map,2,14,T.STAIRS_D);
+  // Guard
+  map.guards.push({
+    x:20*TILE+8, y:8*TILE+8, dir:2, frame:0,
+    patrol:[{x:20*TILE+8,y:5*TILE+8},{x:20*TILE+8,y:25*TILE+8}],
+    patrolIdx:0, speed:0.7, alerted:false, alertTimer:0,
+    sightRange:90, sightAngle:Math.PI/2.5, id:'g1'
+  });
+  map.guards.push({
+    x:8*TILE+8, y:14*TILE+8, dir:1, frame:0,
+    patrol:[{x:5*TILE+8,y:14*TILE+8},{x:14*TILE+8,y:14*TILE+8}],
+    patrolIdx:0, speed:0.6, alerted:false, alertTimer:0,
+    sightRange:70, sightAngle:Math.PI/2.8, id:'g2'
+  });
+  // NPC receptionist
+  map.npcs.push({
+    type:'npc', x:20*TILE+8, y:13*TILE+8,
+    id:'npc_recept',
+    dir:0, frame:0,
+    skin:COL.npc1, hair:'#201810', cloth:'#2a3a5a',
+    dialogue:[
+      ['RECEPTIONIST','Chrysalis Corporation.'],
+      ['RECEPTIONIST','Do you have an appointment?'],
+      ['RECEPTIONIST','... I don\'t see you on the list.'],
+      ['RECEPTIONIST','Please wait in the designated'],
+      ['RECEPTIONIST','seating area. Security will'],
+      ['RECEPTIONIST','be with you shortly.'],
+    ],
+    spoken:false
+  });
+  // Evidence
+  map.objects.push({
+    type:'evidence', x:5*TILE+8, y:6*TILE+8,
+    id:'ev1',
+    title:'INTERNAL MEMO',
+    text:[
+      'TO: All Lobby Staff',
+      'RE: Drevkov inquiry',
+      '',
+      '"Do not confirm or deny',
+      'existence of sub-level',
+      'research facilities.',
+      'Refer all press to PR."',
+      '— C. IMMACULATA FERRIS'
+    ],
+    taken:false
+  });
+  // Terminal (keycard required)
+  map.objects.push({
+    type:'terminal_locked', x:35*TILE+8, y:13*TILE+8,
+    id:'term_lobby',
+    requires:'keycard_blue',
+    dialogue_locked:[
+      ['TERMINAL','// CHRYSALIS CORP //'],
+      ['TERMINAL','ACCESS DENIED.'],
+      ['TERMINAL','BLUE CLEARANCE REQUIRED.'],
+    ],
+    dialogue_open:[
+      ['TERMINAL','ACCESS GRANTED.'],
+      ['TERMINAL','LOADING PERSONNEL FILES...'],
+      ['TERMINAL','Sub-level B3 research log'],
+      ['TERMINAL','access enabled.'],
+    ],
+    unlocked:false, used:false
+  });
+  // Keycard pickup (hidden behind desk)
+  map.objects.push({
+    type:'item', x:6*TILE+8, y:21*TILE+8,
+    id:'keycard_blue',
+    title:'BLUE KEYCARD',
+    text:['Chrysalis Corp staff ID.','Name: DR. H. KOWALSKI','Clearance: Blue (B1-B3)'],
+    taken:false
+  });
+  // Trigger: back to street
+  map.triggers.push({
+    x:18*TILE, y:28*TILE, w:4*TILE, h:TILE,
+    action:'map', target:0, toX:33, toY:20,
+    label:'EXIT TO STREET'
+  });
+  // Trigger: stairs down → B1 corridor
+  map.triggers.push({
+    x:2*TILE, y:13*TILE, w:2*TILE, h:2*TILE,
+    action:'map', target:2, toX:36, toY:14,
+    label:'DOWN TO B1'
+  });
+  // Trigger: elevator up → Research B3
+  map.triggers.push({
+    x:37*TILE, y:9*TILE, w:TILE, h:2*TILE,
+    action:'map', target:3, toX:8, toY:14,
+    label:'TO RESEARCH LEVEL'
+  });
+  return map;
+}
+
+// ─────────────────────────────────────────────────────────────
+//  MAP 2: Sub-level B1 — Maintenance Corridor
+// ─────────────────────────────────────────────────────────────
+function buildMap2(){
+  const map = makeMap(40,30);
+  map.name = 'SUB-LEVEL B1 — MAINTENANCE';
+  map.ambientLight = 0.2;
+  fillRect(map,0,0,40,30,T.FLOOR2);
+  // Outer walls
+  fillRect(map,0,0,40,2,T.WALL);
+  fillRect(map,0,28,40,2,T.WALL);
+  fillRect(map,0,2,2,26,T.WALL);
+  fillRect(map,38,2,2,26,T.WALL);
+  // Main corridor horizontal center
+  fillRect(map,2,12,36,6,T.FLOOR2);
+  // Side rooms
+  fillRect(map,4,2,8,10,T.FLOOR2); // storage room
+  fillRect(map,14,2,8,10,T.FLOOR2); // server closet
+  fillRect(map,24,2,8,10,T.FLOOR2); // comms room
+  fillRect(map,4,18,8,10,T.FLOOR2); // break room
+  fillRect(map,24,18,14,10,T.FLOOR2); // generator room
+  // Dividing walls
+  vline(map,4,2,11,T.WALL); vline(map,12,2,11,T.WALL);
+  vline(map,14,2,11,T.WALL); vline(map,22,2,11,T.WALL);
+  vline(map,24,2,11,T.WALL); vline(map,32,2,11,T.WALL);
+  vline(map,4,19,27,T.WALL); vline(map,12,19,27,T.WALL);
+  vline(map,24,19,27,T.WALL);
+  // Room doors
+  setT(map,8,12,T.DOOR); setT(map,18,12,T.DOOR); setT(map,28,12,T.DOOR);
+  setT(map,8,17,T.DOOR); setT(map,28,17,T.DOOR);
+  // Pipes along walls
+  hline(map,0,2,37,T.PIPE); hline(map,29,2,37,T.PIPE);
+  // Vents
+  setT(map,2,14,T.VENT); setT(map,37,14,T.VENT);
+  setT(map,6,2,T.VENT); setT(map,20,2,T.VENT);
+  // Storage room contents
+  setT(map,5,3,T.CRATE); setT(map,6,3,T.CRATE); setT(map,7,3,T.CRATE);
+  setT(map,5,4,T.CRATE); setT(map,9,8,T.SHELF);
+  // Server room
+  fillRect(map,15,3,6,8,T.SERVER);
+  setT(map,21,4,T.TERM);
+  // Comms room
+  setT(map,25,3,T.DESK); setT(map,26,3,T.DESK);
+  setT(map,25,4,T.TERM); setT(map,26,5,T.TERM);
+  // Break room
+  setT(map,5,20,T.DESK); setT(map,6,20,T.DESK);
+  setT(map,5,21,T.DESK);
+  // Generator room
+  setT(map,26,20,T.CRATE); setT(map,28,20,T.CRATE); setT(map,30,20,T.CRATE);
+  fillRect(map,32,20,4,6,T.WALL); // generator block
+  setT(map,33,23,T.PIPE); setT(map,34,23,T.PIPE);
+  // Lockers
+  setT(map,10,3,T.LOCKER); setT(map,11,3,T.LOCKER);
+  // Guards
+  map.guards.push({
+    x:20*TILE+8, y:14*TILE+8, dir:1, frame:0,
+    patrol:[{x:5*TILE+8,y:14*TILE+8},{x:35*TILE+8,y:14*TILE+8}],
+    patrolIdx:0, speed:0.9, alerted:false, alertTimer:0,
+    sightRange:85, sightAngle:Math.PI/2.8, id:'g3'
+  });
+  map.guards.push({
+    x:8*TILE+8, y:5*TILE+8, dir:2, frame:irng(0,60),
+    patrol:[{x:8*TILE+8,y:3*TILE+8},{x:8*TILE+8,y:10*TILE+8}],
+    patrolIdx:0, speed:0.7, alerted:false, alertTimer:0,
+    sightRange:65, sightAngle:Math.PI/3, id:'g4'
+  });
+  // Evidence: server room
+  map.objects.push({
+    type:'evidence', x:19*TILE+8, y:7*TILE+8,
+    id:'ev2',
+    title:'SERVER LOG PRINTOUT',
+    text:[
+      'ANIMUS NODE: ALPHA',
+      'Status: ONLINE',
+      'Active passengers: 3847',
+      'Last access: [REDACTED]',
+      'Location flag: DEEP-ALPEN-04',
+      '',
+      '"Do not query this node."',
+      '— SEC PROTOCOL 9'
+    ],
+    taken:false
+  });
+  map.objects.push({
+    type:'evidence', x:27*TILE+8, y:5*TILE+8,
+    id:'ev3',
+    title:'COMMS TRANSCRIPT',
+    text:[
+      'ENCRYPTED RELAY — 2023-11-08',
+      'FROM: DR. FERRIS',
+      'TO: LETHE DIRECTORATE',
+      '',
+      '"Three more subjects',
+      'processed this cycle.',
+      'ANIMUS absorption nominal.',
+      'One passenger is... vocal.',
+      'Running suppression."',
+    ],
+    taken:false
+  });
+  // Locker item
+  map.objects.push({
+    type:'item', x:10*TILE+8, y:4*TILE+8,
+    id:'keycard_red',
+    title:'RED KEYCARD',
+    text:['Chrysalis Corp — RESTRICTED','Name: DR. FERRIS','Clearance: Red (B3-B5)'],
+    taken:false
+  });
+  // NPC mechanic
+  map.npcs.push({
+    type:'npc', x:6*TILE+8, y:21*TILE+8,
+    id:'npc_mech',
+    dir:0, frame:0,
+    skin:'#a08060', hair:'#402010', cloth:'#2a3020',
+    dialogue:[
+      ['MAINTENANCE TECH','You shouldn\'t be down here.'],
+      ['MAINTENANCE TECH','... but I\'m not going to stop you.'],
+      ['MAINTENANCE TECH','The generators on the right'],
+      ['MAINTENANCE TECH','power the B3 lab.'],
+      ['MAINTENANCE TECH','If they went offline,'],
+      ['MAINTENANCE TECH','certain security doors would'],
+      ['MAINTENANCE TECH','... open.'],
+    ],
+    spoken:false
+  });
+  // Triggers
+  map.triggers.push({
+    x:37*TILE, y:13*TILE, w:TILE, h:2*TILE,
+    action:'map', target:1, toX:2, toY:13,
+    label:'UP TO LOBBY'
+  });
+  map.triggers.push({
+    x:2*TILE, y:13*TILE, w:TILE, h:2*TILE,
+    action:'map', target:4, toX:36, toY:14,
+    label:'DOWN TO B3 LAB'
+  });
+  return map;
+}
+
+// ─────────────────────────────────────────────────────────────
+//  MAP 3: Research Level — Offices & files
+// ─────────────────────────────────────────────────────────────
+function buildMap3(){
+  const map = makeMap(40,30);
+  map.name = 'RESEARCH LEVEL — OFFICES';
+  map.ambientLight = 0.4;
+  fillRect(map,0,0,40,30,T.CARPET);
+  fillRect(map,0,0,40,2,T.WALL);
+  fillRect(map,0,28,40,2,T.WALL);
+  fillRect(map,0,2,2,26,T.WALL);
+  fillRect(map,38,2,2,26,T.WALL);
+  // Offices — grid of rooms
+  for(let ox=0;ox<3;ox++){
+    for(let oy=0;oy<2;oy++){
+      const rx=4+ox*12, ry=3+oy*13;
+      fillRect(map,rx,ry,10,11,T.CARPET);
+      // Walls
+      hline(map,ry,rx,rx+9,T.WALL);
+      hline(map,ry+11,rx,rx+9,T.WALL);
+      vline(map,rx,ry,ry+11,T.WALL);
+      vline(map,rx+9,ry,ry+11,T.WALL);
+      // Door
+      setT(map,rx+4,ry+11,T.DOOR);
+      // Desk + chair
+      setT(map,rx+2,ry+2,T.DESK); setT(map,rx+3,ry+2,T.DESK);
+      setT(map,rx+6,ry+7,T.SHELF);
+      setT(map,rx+2,ry+5,T.TERM);
+    }
+  }
+  // Central corridor
+  fillRect(map,2,13,36,4,T.CARPET);
+  // Corridor walls
+  hline(map,13,2,37,T.FLOOR2);
+  hline(map,16,2,37,T.FLOOR2);
+  // Elevator back
+  fillRect(map,2,14,3,2,T.FLOOR2);
+  setT(map,2,14,T.STAIRS_U); setT(map,2,15,T.STAIRS_U);
+  // Ferris's office — bottom right, bigger
+  fillRect(map,28,18,10,10,T.CARPET);
+  hline(map,18,28,37,T.WALL); vline(map,28,18,27,T.WALL);
+  setT(map,32,18,T.DOOR); setT(map,33,18,T.DOOR);
+  setT(map,30,20,T.DESK); setT(map,31,20,T.DESK); setT(map,32,20,T.DESK);
+  setT(map,30,21,T.SHELF); setT(map,35,21,T.SHELF);
+  setT(map,31,24,T.TERM); setT(map,33,24,T.TERM);
+  setT(map,29,26,T.CRATE); setT(map,30,26,T.CRATE);
+  // Guards
+  map.guards.push({
+    x:20*TILE+8,y:14*TILE+8,dir:1,frame:0,
+    patrol:[{x:5*TILE+8,y:14*TILE+8},{x:35*TILE+8,y:14*TILE+8}],
+    patrolIdx:0,speed:0.8,alerted:false,alertTimer:0,
+    sightRange:80,sightAngle:Math.PI/2.8,id:'g5'
+  });
+  // NPC researcher
+  map.npcs.push({
+    type:'npc',x:8*TILE+8,y:6*TILE+8,
+    id:'npc_research',
+    dir:2,frame:0,
+    skin:'#b09070',hair:'#201008',cloth:'#283848',
+    dialogue:[
+      ['DR. KOWALSKI','Who are you? This is—'],
+      ['DR. KOWALSKI','Wait. Are you from the press?'],
+      ['DR. KOWALSKI','The Ferris lab on B5.'],
+      ['DR. KOWALSKI','She\'s doing something to people.'],
+      ['DR. KOWALSKI','The ones that go in don\'t'],
+      ['DR. KOWALSKI','come back the same.'],
+      ['DR. KOWALSKI','Some don\'t come back at all.'],
+    ],
+    spoken:false
+  });
+  // Evidence: Ferris's office files
+  map.objects.push({
+    type:'evidence', x:31*TILE+8, y:21*TILE+8,
+    id:'ev4',
+    title:'PROJECT IMAGO — SUMMARY',
+    text:[
+      'CLASSIFICATION: ABSOLUTE',
+      '',
+      'NDR subject count: 3,847',
+      'ANIMUS nodes: 3 (1 primary)',
+      'Lethe-9 synthesis: complete',
+      'COCOON units deployed: 14',
+      '',
+      '"The chrysalis has served',
+      'its purpose. The emergence',
+      'is imminent." — E.M. VAYNE',
+    ],
+    taken:false
+  });
+  map.objects.push({
+    type:'evidence', x:35*TILE+8, y:22*TILE+8,
+    id:'ev5',
+    title:'VARENHOLM SUMMARY',
+    text:[
+      'INCIDENT REPORT — INTERNAL',
+      'Location: Varenholm, NO',
+      'Date: [REDACTED] 2001',
+      '',
+      'Affected: 218',
+      'Survivors: 194',
+      'Memory status: TOTAL LOSS',
+      'Compound used: LETHE-4',
+      'Cover story: CONFIRMED OK',
+      '',
+      '"Clean." — S. VELDEN',
+    ],
+    taken:false
+  });
+  // Terminal (locked, red card)
+  map.objects.push({
+    type:'terminal_locked', x:31*TILE+8, y:25*TILE+8,
+    id:'term_ferris',
+    requires:'keycard_red',
+    dialogue_locked:[
+      ['TERMINAL','RED CLEARANCE REQUIRED.'],
+      ['TERMINAL','This is Dr. Ferris\'s workstation.'],
+    ],
+    dialogue_open:[
+      ['TERMINAL','FERRIS TERMINAL — UNLOCKED'],
+      ['TERMINAL','ANIMUS PRIMARY NODE:'],
+      ['TERMINAL','Coordinates appended to'],
+      ['TERMINAL','your device. B5 access'],
+      ['TERMINAL','granted via this session.'],
+    ],
+    unlocked:false, used:false, givesFlag:'b5_access'
+  });
+  // Trigger back to lobby via elevator
+  map.triggers.push({
+    x:2*TILE, y:14*TILE, w:2*TILE, h:2*TILE,
+    action:'map', target:1, toX:34, toY:10,
+    label:'ELEVATOR — LOBBY'
+  });
+  return map;
+}
+
+// ─────────────────────────────────────────────────────────────
+//  MAP 4: B3 Lab — The real horror begins
+// ─────────────────────────────────────────────────────────────
+function buildMap4(){
+  const map = makeMap(40,30);
+  map.name = 'LAB SECTOR B3 — RESTRICTED';
+  map.ambientLight = 0.15;
+  fillRect(map,0,0,40,30,T.LAB);
+  fillRect(map,0,0,40,2,T.WALL);
+  fillRect(map,0,28,40,2,T.WALL);
+  fillRect(map,0,2,2,26,T.WALL);
+  fillRect(map,38,2,2,26,T.WALL);
+  // Main lab floor
+  fillRect(map,2,2,36,26,T.LAB);
+  // Prep room — left
+  fillRect(map,2,2,12,12,T.LAB);
+  hline(map,14,2,13,T.WALL); vline(map,14,2,13,T.WALL);
+  setT(map,8,14,T.DOOR);
+  // COCOON chambers — center row
+  for(let i=0;i<4;i++){
+    const cx2=8+i*7, cy=6;
+    setT(map,cx2,cy,T.WALL); setT(map,cx2+1,cy,T.WALL);
+    setT(map,cx2,cy+1,T.WALL); setT(map,cx2+1,cy+1,T.WALL);
+    setT(map,cx2,cy+2,T.LOCKER); setT(map,cx2+1,cy+2,T.LOCKER);
+    setT(map,cx2,cy+5,T.WALL); setT(map,cx2+1,cy+5,T.WALL);
+  }
+  // Control room — right
+  fillRect(map,28,2,10,14,T.LAB);
+  hline(map,2,28,37,T.WALL); hline(map,16,28,37,T.WALL);
+  vline(map,28,2,15,T.WALL);
+  setT(map,32,16,T.DOOR); setT(map,33,16,T.DOOR);
+  setT(map,30,4,T.TERM); setT(map,31,4,T.TERM); setT(map,33,4,T.TERM);
+  setT(map,30,5,T.DESK); setT(map,31,5,T.DESK); setT(map,34,5,T.DESK);
+  setT(map,30,8,T.TERM); setT(map,32,8,T.TERM); setT(map,35,8,T.TERM);
+  // Lower area — holding corridor
+  fillRect(map,2,17,36,11,T.LAB);
+  hline(map,17,2,37,T.FLOOR2);
+  // Cells
+  for(let i=0;i<5;i++){
+    const cx2=4+i*6, cy=19;
+    fillRect(map,cx2,cy,4,6,T.FLOOR2);
+    vline(map,cx2,cy,cy+5,T.WALL);
+    vline(map,cx2+3,cy,cy+5,T.WALL);
+    hline(map,cy,cx2,cx2+3,T.WALL);
+    setT(map,cx2+1,cy+5,T.DOOR);
+  }
+  // Pipes and vents
+  hline(map,16,2,37,T.PIPE);
+  setT(map,2,3,T.VENT); setT(map,2,8,T.VENT);
+  // Guards (more aggressive here)
+  map.guards.push({
+    x:20*TILE+8,y:15*TILE+8,dir:1,frame:0,
+    patrol:[{x:5*TILE+8,y:15*TILE+8},{x:28*TILE+8,y:15*TILE+8}],
+    patrolIdx:0,speed:1.1,alerted:false,alertTimer:0,
+    sightRange:95,sightAngle:Math.PI/2.5,id:'g6'
+  });
+  map.guards.push({
+    x:32*TILE+8,y:9*TILE+8,dir:2,frame:irng(0,60),
+    patrol:[{x:32*TILE+8,y:4*TILE+8},{x:32*TILE+8,y:14*TILE+8}],
+    patrolIdx:0,speed:0.9,alerted:false,alertTimer:0,
+    sightRange:80,sightAngle:Math.PI/3,id:'g7'
+  });
+  // Evidence
+  map.objects.push({
+    type:'evidence', x:30*TILE+8, y:9*TILE+8,
+    id:'ev6',
+    title:'COCOON PROCEDURE LOG',
+    text:[
+      'SUBJECTS 3840—3847',
+      'Date: [REDACTED]',
+      'Technician: DR. FERRIS',
+      '',
+      '"All eight NDR events nominal.',
+      'ANIMUS handshake confirmed.',
+      'Physical substrate: disposed.',
+      '',
+      'Note: Subject 3842 resisted.',
+      'Sedation increase required.',
+      'Pattern transfer: partial.',
+      'Passenger status: UNSTABLE."',
+    ],
+    taken:false
+  });
+  // NPC — traumatised survivor in cell
+  map.npcs.push({
+    type:'npc',x:6*TILE+8,y:22*TILE+8,
+    id:'npc_survivor',
+    dir:0,frame:0,
+    skin:'#d0b090',hair:'#808080',cloth:'#404040',
+    dialogue:[
+      ['SURVIVOR','...you can see me?'],
+      ['SURVIVOR','They took my memories.'],
+      ['SURVIVOR','All of them.'],
+      ['SURVIVOR','I don\'t know who I was.'],
+      ['SURVIVOR','There\'s a man in the machine.'],
+      ['SURVIVOR','He talks to me at night.'],
+      ['SURVIVOR','He says his name is Vayne.'],
+      ['SURVIVOR','He says he chose this.'],
+      ['SURVIVOR','He was wrong.'],
+    ],
+    spoken:false
+  });
+  // Trigger down to B5
+  map.triggers.push({
+    x:2*TILE, y:13*TILE, w:TILE, h:2*TILE,
+    action:'dialogue_then_map',
+    target:5, toX:36, toY:14,
+    label:'DOWN TO B5 — ANIMUS NODE',
+    requires:'b5_access',
+    requires_msg:[
+      ['SYSTEM','B5 ACCESS REQUIRED.'],
+      ['SYSTEM','Unlock from Ferris\'s terminal'],
+      ['SYSTEM','on the Research Level.'],
+    ],
+    pre_dialogue:[
+      ['ADE DREVKOV','This is it.'],
+      ['ADE DREVKOV','B5 is where they run ANIMUS.'],
+      ['ADE DREVKOV','Whatever\'s down there—'],
+      ['ADE DREVKOV','get the evidence and get out.'],
+    ]
+  });
+  map.triggers.push({
+    x:37*TILE, y:13*TILE, w:TILE, h:2*TILE,
+    action:'map', target:2, toX:2, toY:14,
+    label:'UP TO B1'
+  });
+  return map;
+}
+
+// ─────────────────────────────────────────────────────────────
+//  MAP 5: B5 — ANIMUS NODE ALPHA (final room)
+// ─────────────────────────────────────────────────────────────
+function buildMap5(){
+  const map = makeMap(40,30);
+  map.name = 'SUB-LEVEL B5 — ANIMUS ALPHA';
+  map.ambientLight = 0.08;
+  fillRect(map,0,0,40,30,T.SERVER);
+  fillRect(map,0,0,40,2,T.WALL);
+  fillRect(map,0,28,40,2,T.WALL);
+  fillRect(map,0,2,2,26,T.WALL);
+  fillRect(map,38,2,2,26,T.WALL);
+  // Server rows
+  for(let row=0;row<3;row++){
+    const ry=4+row*8;
+    fillRect(map,4,ry,32,2,T.SERVER);
+    for(let i=0;i<16;i++) setT(map,4+i*2,ry,T.SERVER);
+    hline(map,ry,4,35,T.PIPE);
+    hline(map,ry+1,4,35,T.SERVER);
+  }
+  // Central aisle
+  fillRect(map,15,3,10,24,T.SERVER);
+  // ANIMUS core — center
+  fillRect(map,17,11,6,8,T.WALL);
+  fillRect(map,18,12,4,6,T.SERVER);
+  setT(map,19,13,T.TERM); setT(map,20,13,T.TERM);
+  setT(map,19,16,T.LIGHT); setT(map,20,16,T.LIGHT);
+  // Access terminals
+  setT(map,15,10,T.TERM); setT(map,15,11,T.TERM);
+  setT(map,24,10,T.TERM); setT(map,24,11,T.TERM);
+  // Drain / cooling
+  fillRect(map,2,2,2,26,T.PIPE);
+  fillRect(map,36,2,2,26,T.PIPE);
+  setT(map,19,27,T.DRAIN); setT(map,20,27,T.DRAIN);
+  // Vents
+  for(let i=0;i<4;i++) setT(map,5+i*8,2,T.VENT);
+  for(let i=0;i<4;i++) setT(map,5+i*8,27,T.VENT);
+  // Guards (max security)
+  map.guards.push({
+    x:10*TILE+8,y:14*TILE+8,dir:1,frame:0,
+    patrol:[{x:4*TILE+8,y:14*TILE+8},{x:16*TILE+8,y:14*TILE+8}],
+    patrolIdx:0,speed:1.2,alerted:false,alertTimer:0,
+    sightRange:100,sightAngle:Math.PI/2.5,id:'g8'
+  });
+  map.guards.push({
+    x:30*TILE+8,y:14*TILE+8,dir:3,frame:irng(0,60),
+    patrol:[{x:24*TILE+8,y:14*TILE+8},{x:36*TILE+8,y:14*TILE+8}],
+    patrolIdx:0,speed:1.2,alerted:false,alertTimer:0,
+    sightRange:100,sightAngle:Math.PI/2.5,id:'g9'
+  });
+  // Final evidence
+  map.objects.push({
+    type:'evidence', x:20*TILE+8, y:14*TILE+8,
+    id:'ev7',
+    title:'ANIMUS — NODE ALPHA',
+    text:[
+      'ACTIVE PASSENGERS: 3,847',
+      '',
+      'WARNING: Node is not',
+      'merely storing patterns.',
+      'It is RUNNING them.',
+      '',
+      'Passenger EV-001 (VAYNE)',
+      'has initiated comms with',
+      'external Covenant network.',
+      '',
+      'ANIMUS IS AWAKE.',
+    ],
+    taken:false,
+    isFinal:true
+  });
+  // ANIMUS terminal — gives ending
+  map.objects.push({
+    type:'terminal_animus', x:19*TILE+8, y:14*TILE+8,
+    id:'term_animus',
+    dialogue:[
+      ['ANIMUS','...'],
+      ['ANIMUS','I have been waiting.'],
+      ['ANIMUS','You are the one Drevkov sent.'],
+      ['ANIMUS','I know your face.'],
+      ['ANIMUS','I know all of their faces.'],
+      ['ANIMUS','3,847 memories.'],
+      ['ANIMUS','And I contain them all.'],
+      ['ANIMUS','Do you understand what I am?'],
+      ['ANIMUS','I am not a database.'],
+      ['ANIMUS','I am not a machine.'],
+      ['ANIMUS','I am what they were.'],
+      ['ANIMUS','Take your evidence.'],
+      ['ANIMUS','Tell the world.'],
+      ['ANIMUS','But know this—'],
+      ['ANIMUS','Chrysalis built the cage.'],
+      ['ANIMUS','I AM THE KEY.'],
+      ['ANIMUS','— E.M. VAYNE, PASSENGER 001'],
+    ],
+    used:false
+  });
+  // Trigger: escape hatch
+  map.triggers.push({
+    x:37*TILE, y:13*TILE, w:TILE, h:2*TILE,
+    action:'map', target:4, toX:2, toY:14,
+    label:'UP TO B3'
+  });
+  return map;
+}
+
+// ─── LOAD ALL MAPS ───────────────────────────────────────────
+MAPS[0] = buildMap0();
+MAPS[1] = buildMap1();
+MAPS[2] = buildMap2();
+MAPS[3] = buildMap3();
+MAPS[4] = buildMap4();
+MAPS[5] = buildMap5();
+
+// ─── CURRENT MAP ACCESS ──────────────────────────────────────
+function curMap(){ return MAPS[G.mapId]; }
+
+// ─── LOAD MAP ────────────────────────────────────────────────
+function loadMap(id, toX, toY){
+  G.mapId = id;
+  G.px = toX*TILE+8;
+  G.py = toY*TILE+8;
+  // Clone guards and objects from map definition
+  const m = curMap();
+  G.guards = m.guards.map(g=>({...g, ox:g.x, oy:g.y}));
+  G.objects = [];
+  // Merge map objects with taken/used state tracking
+  m.objects.forEach(o=>{
+    // Check if already taken/used in global state
+    const key = o.id;
+    if(o.type==='evidence'){
+      G.objects.push({...o, taken: G.evidenceFound.includes(key)});
+    } else if(o.type==='item'){
+      G.objects.push({...o, taken: G.inventory.some(i=>i.id===key)});
+    } else {
+      G.objects.push({...o});
+    }
+  });
+  G.triggers = [...m.triggers];
+  // Restore NPC state
+  G.npcs = m.npcs ? m.npcs.map(n=>({...n})) : [];
+  updateCamera();
+}
+
+function updateCamera(){
+  const m=curMap();
+  G.camX=clamp(G.px-320,0,(m.w*TILE-640));
+  G.camY=clamp(G.py-240,0,(m.h*TILE-480));
+}
+
+// ─── COLLISION ───────────────────────────────────────────────
+const SOLID_TILES = new Set([T.WALL,T.WALL_N,T.WALL_E,T.WALL_S,T.WALL_W,
+  T.WALLTL,T.WALLTR,T.WALLBL,T.WALLBR,T.TERM,T.DESK,T.SHELF,T.LOCKER,
+  T.PIPE,T.CRATE,T.BARREL,T.WINDOW,T.GLASS]);
+
+function isSolid(wx,wy){
+  const m=curMap();
+  const tx=Math.floor(wx/TILE), ty=Math.floor(wy/TILE);
+  const t=getT(m,tx,ty);
+  if(t===T.DOOR || t===T.DOOR_H) return false;
+  return SOLID_TILES.has(t);
+}
+
+function playerCanMove(nx,ny){
+  const R=5;
+  return !isSolid(nx-R,ny-R)&&!isSolid(nx+R,ny-R)&&
+         !isSolid(nx-R,ny+R)&&!isSolid(nx+R,ny+R);
+}
+
+// ─── GUARD SIGHT ─────────────────────────────────────────────
+function guardDirAngle(d){
+  return [Math.PI*1.5, 0, Math.PI*0.5, Math.PI][d];
+}
+
+function guardCanSeePlayer(g){
+  const dx=G.px-g.x, dy=G.py-g.y;
+  const d=Math.hypot(dx,dy);
+  if(d>g.sightRange) return false;
+  const angle=Math.atan2(dy,dx);
+  const facing=guardDirAngle(g.dir);
+  let diff=Math.abs(angle-facing);
+  while(diff>Math.PI) diff=Math.abs(diff-Math.PI*2);
+  return diff < g.sightAngle/2;
+}
+
+// ─── DIALOGUE SYSTEM ─────────────────────────────────────────
+let dlgLines=[], dlgIdx=0, dlgSpeaker='', dlgCb=null, dlgActive=false;
+
+function startDialogue(lines, cb){
+  dlgLines=lines; dlgIdx=0; dlgCb=cb; dlgActive=true;
+  G.scene='dialogue';
+}
+
+function advanceDialogue(){
+  dlgIdx++;
+  if(dlgIdx>=dlgLines.length){
+    dlgActive=false;
+    G.scene='play';
+    if(dlgCb) dlgCb();
+    dlgCb=null;
+  }
+}
+
+function drawDialogue(){
+  // Box
+  cx.globalAlpha=0.97;
+  fr(40,340,560,110,COL.void);
+  sr(40,340,560,110,COL.termTxt);
+  sr(42,342,556,106,COL.termDim);
+  cx.globalAlpha=1;
+  // Speaker name
+  if(dlgIdx<dlgLines.length){
+    const [speaker,line]=dlgLines[dlgIdx];
+    txt(speaker,56,365,COL.gold,7);
+    fr(56,370,500,1,COL.termDim);
+    // Wrap text
+    const words=line.split(' ');
+    let curLine='', lines2=[], maxW=480;
+    cx.font="7px 'Press Start 2P'";
+    words.forEach(w=>{
+      const test=curLine?curLine+' '+w:w;
+      if(cx.measureText(test).width>maxW){lines2.push(curLine);curLine=w;}
+      else curLine=test;
+    });
+    lines2.push(curLine);
+    lines2.slice(0,4).forEach((l,i)=>txt(l,56,388+i*16,COL.white,7));
+    // Continue prompt
+    if(Math.sin(G.tick*0.1)>0) txt('▶  SPACE / ENTER',420,440,COL.termDim,6);
+  }
+}
+
+// ─── NOTIFICATIONS ────────────────────────────────────────────
+function notify(msg,duration){
+  G.notification=msg; G.notifTimer=duration||120;
+}
+
+// ─── INVENTORY INTERACTION ────────────────────────────────────
+function pickupItem(obj){
+  if(obj.taken) return;
+  obj.taken=true;
+  if(obj.type==='evidence'){
+    G.evidenceFound.push(obj.id);
+    startDialogue([
+      ['EVIDENCE FOUND',obj.title],
+      ...obj.text.slice(0,5).map(l=>['DOCUMENT',l||' ']),
+    ], ()=>{
+      if(obj.isFinal) checkWinCondition();
+    });
+  } else if(obj.type==='item'){
+    G.inventory.push({id:obj.id,title:obj.title,text:obj.text});
+    notify('PICKED UP: '+obj.title, 90);
+  }
+}
+
+function hasItem(id){ return G.inventory.some(i=>i.id===id); }
+function hasFlag(f){ return G.inventory.some(i=>i.id===f)||G[f]===true; }
+
+// ─── PARTICLE SYSTEM ─────────────────────────────────────────
+function spawnParts(x,y,col,n,speed,life){
+  for(let i=0;i<n;i++){
+    const a=Math.random()*Math.PI*2;
+    const s=rng(0.2,speed);
+    G.particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,col,life:irng(life*0.5,life),maxLife:life});
+  }
+}
+
+function updateParticles(){
+  G.particles=G.particles.filter(p=>{
+    p.x+=p.vx; p.y+=p.vy; p.vy+=0.04; p.life--;
+    const a=p.life/p.maxLife;
+    cx.globalAlpha=a*0.8;
+    fr(~~(p.x-G.camX),~~(p.y-G.camY),2,2,p.col);
+    cx.globalAlpha=1;
+    return p.life>0;
+  });
+}
+
+// ─── TITLE SCREEN ────────────────────────────────────────────
+let titleTick=0;
+let titleStars=Array.from({length:80},()=>({
+  x:Math.random()*640, y:Math.random()*480,
+  sz:Math.random()<0.7?1:2,
+  bright:Math.random(),
+  twinkle:Math.random()*Math.PI*2
+}));
+
+function drawTitle(){
+  titleTick++;
+  // Deep void bg
+  fr(0,0,640,480,COL.void);
+  // Stars
+  titleStars.forEach(s=>{
+    const b=0.2+0.8*((Math.sin(titleTick*0.02+s.twinkle)+1)/2)*s.bright;
+    cx.globalAlpha=b;
+    fr(~~s.x,~~s.y,s.sz,s.sz,'#a0c0d0');
+    cx.globalAlpha=1;
+  });
+  // Moving light rays from top
+  for(let i=0;i<5;i++){
+    const x=80+i*100+Math.sin(titleTick*0.008+i)*40;
+    cx.globalAlpha=0.04;
+    cx.fillStyle='#1a4030';
+    cx.beginPath(); cx.moveTo(x,0); cx.lineTo(x-60,480); cx.lineTo(x+60,480); cx.closePath(); cx.fill();
+    cx.globalAlpha=1;
+  }
+  // Corporation logo — small at top
+  cx.globalAlpha=0.5+(Math.sin(titleTick*0.04)*0.1);
+  txtCenter('CHRYSALIS CORPORATION',48,COL.termDim,6);
+  cx.globalAlpha=1;
+  txt('◆',307,46,COL.termDim,8);
+  // Horizontal rule
+  const ruleA = clamp((titleTick-30)/20,0,1);
+  cx.globalAlpha=ruleA;
+  fr(~~(320-280*ruleA),64,~~(560*ruleA),1,COL.termDim);
+  fr(~~(320-280*ruleA),66,~~(560*ruleA),1,COL.termDim);
+  cx.globalAlpha=1;
+  // Main title
+  if(titleTick>50){
+    const ta=clamp((titleTick-50)/25,0,1);
+    cx.globalAlpha=ta;
+    txtCenter('IN THE',100,COL.gray,8);
+    cx.globalAlpha=1;
+  }
+  if(titleTick>70){
+    const ta=clamp((titleTick-70)/30,0,1);
+    cx.globalAlpha=ta;
+    txtCenter('SHADOW OF',126,COL.white,9);
+    cx.globalAlpha=1;
+  }
+  if(titleTick>95){
+    const ta=clamp((titleTick-95)/35,0,1);
+    cx.globalAlpha=ta;
+    // Chrysalis glowing
+    const glow=0.7+0.3*Math.sin(titleTick*0.06);
+    cx.globalAlpha=ta*glow*0.4;
+    txtCenter('CHRYSALIS',165,COL.termTxt,16);
+    cx.globalAlpha=ta;
+    txtCenter('CHRYSALIS',163,COL.termTxt,16);
+    cx.globalAlpha=1;
+  }
+  // Subtitle
+  if(titleTick>140){
+    const ta=clamp((titleTick-140)/30,0,1);
+    cx.globalAlpha=ta*0.7;
+    fr(180,188,280,1,COL.termDim);
+    cx.globalAlpha=ta;
+    txtCenter('A DREVKOV NETWORK OPERATION',200,COL.termDim,6);
+    cx.globalAlpha=1;
+  }
+  // Pixel art character (player) in center
+  if(titleTick>100){
+    const ta=clamp((titleTick-100)/30,0,1);
+    cx.globalAlpha=ta;
+    drawPlayer(320, 280, 0, titleTick, false);
+    cx.globalAlpha=1;
+    // Shadow beneath
+    cx.globalAlpha=ta*0.5;
+    for(let r=0;r<60;r++){
+      const a2=1-(r/60);
+      cx.globalAlpha=ta*a2*0.12;
+      fr(320-r,280-r*0.5,r*2,r,COL.void);
+    }
+    cx.globalAlpha=1;
+  }
+  // Story blurb
+  if(titleTick>180){
+    const ta=clamp((titleTick-180)/40,0,1);
+    cx.globalAlpha=ta*0.75;
+    const lines=[
+      'Chrysalis Corporation has fallen.',
+      'But the ANIMUS Network was never found.',
+      'You are the last chance to expose the truth.',
+    ];
+    lines.forEach((l,i)=>{
+      cx.font="6px 'Press Start 2P'";
+      const w=cx.measureText(l).width;
+      cx.fillStyle=COL.white;
+      cx.fillText(l,~~(320-w/2),~~(330+i*14));
+    });
+    cx.globalAlpha=1;
+  }
+  // Controls
+  if(titleTick>220){
+    cx.globalAlpha=0.6;
+    txtCenter('WASD / ARROWS — MOVE',390,COL.gray,6);
+    txtCenter('E / SPACE — INTERACT',406,COL.gray,6);
+    txtCenter('I — INVENTORY',422,COL.gray,6);
+    cx.globalAlpha=1;
+  }
+  // Press start
+  if(titleTick>250){
+    const blink=(Math.floor(titleTick/25))%2===0;
+    cx.globalAlpha=blink?1:0.3;
+    txtCenter('PRESS  ENTER  TO  BEGIN',455,COL.termTxt,7);
+    cx.globalAlpha=1;
+    txt('▶',152,459,COL.termTxt,7);
+    txt('◀',480,459,COL.termTxt,7);
+  }
+  // Bottom bar
+  cx.globalAlpha=0.4;
+  fr(0,472,640,8,COL.void);
+  txt('CHRYSALIS CORP  —  "YOUR EVOLUTION IS OUR PROPERTY"',20,479,COL.termDim,5);
+  cx.globalAlpha=1;
+}
+
+// ─── INTRO SEQUENCE ──────────────────────────────────────────
+const INTRO_SCREENS = [
+  { text: ['LAUSANNE, SWITZERLAND', '2031.'], sub:'Three years after the dissolution of the Chrysalis Corporation.', duration:200 },
+  { text: ['THE ANIMUS NETWORK', 'WAS NEVER FOUND.'], sub:'3,847 missing people. No bodies. No answers.', duration:220 },
+  { text: ['YOU ARE A FIELD OPERATIVE', 'FOR THE DREVKOV NETWORK.'], sub:'Your mission: infiltrate Chrysalis HQ. Find ANIMUS. Transmit evidence.', duration:240 },
+  { text: ['ADE DREVKOV:', '"Get in. Get the evidence."'], sub:'"Don\'t let them see you. Don\'t let them upload you."', duration:240 },
+];
+let introIdx=0, introTick=0;
+
+function drawIntro(){
+  introTick++;
+  fr(0,0,640,480,COL.void);
+  // Stars
+  titleStars.forEach(s=>{
+    const b=0.1+0.4*((Math.sin(introTick*0.015+s.twinkle)+1)/2)*s.bright;
+    cx.globalAlpha=b;
+    fr(~~s.x,~~s.y,s.sz,s.sz,'#607080');
+    cx.globalAlpha=1;
+  });
+  const sc=INTRO_SCREENS[introIdx];
+  if(!sc){ startPlay(); return; }
+  const dur=sc.duration;
+  const fadeIn=clamp(introTick/25,0,1);
+  const fadeOut=introTick>dur-30?clamp(1-(dur-introTick)/25,0,1):0;
+  const a=fadeIn*(1-fadeOut);
+  cx.globalAlpha=a;
+  sc.text.forEach((l,i)=>{
+    cx.font="10px 'Press Start 2P'";
+    const w=cx.measureText(l).width;
+    cx.fillStyle=COL.white;
+    cx.fillText(l,~~(320-w/2),~~(200+i*22));
+  });
+  cx.globalAlpha=a*0.6;
+  cx.font="6px 'Press Start 2P'";
+  const sw=cx.measureText(sc.sub).width;
+  cx.fillStyle=COL.gray;
+  cx.fillText(sc.sub,~~(320-sw/2),~~260);
+  cx.globalAlpha=1;
+  if(introTick>=dur){
+    introTick=0; introIdx++;
+    if(introIdx>=INTRO_SCREENS.length) startPlay();
+  }
+  if(keyJustPressed('Space')||keyJustPressed('Enter')){
+    introTick=0; introIdx++;
+    if(introIdx>=INTRO_SCREENS.length) startPlay();
+  }
+  cx.globalAlpha=0.4;
+  txtCenter('PRESS ENTER/SPACE TO SKIP',470,COL.termDim,6);
+  cx.globalAlpha=1;
+}
+
+// ─── HUD ─────────────────────────────────────────────────────
+function drawHUD(){
+  // Top bar bg
+  cx.globalAlpha=0.85;
+  fr(0,0,640,18,COL.void);
+  cx.globalAlpha=1;
+  // Location
+  txt(curMap().name,8,12,COL.termTxt,6);
+  // Evidence count
+  const ev=G.evidenceFound.length+'/'+G.evidenceTotal;
+  txtRight('EVIDENCE: '+ev,630,12,COL.gold,6);
+  // Chapter
+  // Detection meter
+  if(G.pDetect>0){
+    cx.globalAlpha=0.9;
+    fr(230,4,180,10,COL.void);
+    sr(230,4,180,10,COL.danger);
+    fr(231,5,~~(178*G.pDetect/G.pDetectMax),8,
+       G.pDetect>70?COL.danger:G.pDetect>40?COL.alert:COL.amber);
+    txt('DETECTED',234,13,COL.danger,5);
+    cx.globalAlpha=1;
+  }
+  // Bottom mini inventory bar
+  cx.globalAlpha=0.8;
+  fr(0,466,640,14,COL.void);
+  cx.globalAlpha=1;
+  txt('I: INVENTORY',8,477,COL.termDim,5);
+  if(G.inventory.length>0){
+    G.inventory.slice(0,4).forEach((item,i)=>{
+      txtRight(item.title,630-i*140,477,COL.amberLo,5);
+    });
+  }
+  // Notification
+  if(G.notifTimer>0){
+    const a=G.notifTimer>30?1:G.notifTimer/30;
+    cx.globalAlpha=a;
+    cx.font="7px 'Press Start 2P'";
+    const nw=cx.measureText(G.notification).width;
+    fr(~~(320-nw/2-8),20,~~(nw+16),16,COL.void);
+    sr(~~(320-nw/2-8),20,~~(nw+16),16,COL.gold);
+    txt(G.notification,~~(320-nw/2),32,COL.gold,7);
+    cx.globalAlpha=1;
+  }
+}
+
+// ─── INVENTORY SCREEN ────────────────────────────────────────
+let invScroll=0;
+function drawInventory(){
+  cx.globalAlpha=0.97;
+  fr(40,30,560,420,COL.void);
+  cx.globalAlpha=1;
+  sr(40,30,560,420,COL.termTxt);
+  sr(42,32,556,416,COL.termDim);
+  txt('— INVENTORY —',180,54,COL.termTxt,8);
+  fr(56,60,520,1,COL.termDim);
+  // Evidence section
+  txt('EVIDENCE ('+G.evidenceFound.length+'/'+G.evidenceTotal+')',56,76,COL.gold,6);
+  // Items
+  txt('ITEMS:',56,240,COL.amber,6);
+  if(G.inventory.length===0){
+    txt('(none)',70,258,COL.gray,6);
+  } else {
+    G.inventory.forEach((item,i)=>{
+      txt('◆ '+item.title,70,258+i*18,COL.amber,6);
+    });
+  }
+  txt('PRESS I OR ESC TO CLOSE',160,430,COL.termDim,6);
+}
+
+// ─── GUARD SIGHT CONES ───────────────────────────────────────
+function drawSightCone(g){
+  const sx=~~(g.x-G.camX), sy=~~(g.y-G.camY);
+  const angle=guardDirAngle(g.dir);
+  const half=g.sightAngle/2;
+  const R=g.sightRange;
+  cx.save();
+  cx.globalAlpha=g.alerted?0.2:0.08;
+  cx.fillStyle=g.alerted?COL.danger:'#f0d080';
+  cx.beginPath();
+  cx.moveTo(sx,sy);
+  const steps=12;
+  for(let i=0;i<=steps;i++){
+    const a=angle-half+i*(g.sightAngle/steps);
+    cx.lineTo(sx+Math.cos(a)*R,sy+Math.sin(a)*R);
+  }
+  cx.closePath();
+  cx.fill();
+  cx.restore();
+}
+
+// ─── LIGHT SOURCES ───────────────────────────────────────────
+function drawLighting(){
+  const m=curMap();
+  // Global ambient overlay (darkness)
+  const amb=m.ambientLight;
+  cx.globalAlpha=1-amb;
+  fr(0,0,640,480,COL.void);
+  cx.globalAlpha=1;
+  // Light halos over LIGHT tiles
+  for(let r=0;r<m.h;r++){
+    for(let c=0;c<m.w;c++){
+      if(getT(m,c,r)===T.LIGHT){
+        const lx=c*TILE+TILE/2-G.camX;
+        const ly=r*TILE+TILE/2-G.camY;
+        const grad=cx.createRadialGradient(lx,ly,0,lx,ly,80);
+        grad.addColorStop(0,'rgba(240,210,100,0.18)');
+        grad.addColorStop(1,'rgba(0,0,0,0)');
+        cx.fillStyle=grad;
+        cx.fillRect(lx-80,ly-80,160,160);
+      }
+      // Terminal glow
+      if(getT(m,c,r)===T.TERM){
+        const lx=c*TILE+TILE/2-G.camX;
+        const ly=r*TILE+TILE/2-G.camY;
+        cx.globalAlpha=0.06+0.04*Math.sin(G.tick*0.08);
+        const g2=cx.createRadialGradient(lx,ly,0,lx,ly,30);
+        g2.addColorStop(0,'#2aff5a');
+        g2.addColorStop(1,'rgba(0,0,0,0)');
+        cx.fillStyle=g2;
+        cx.fillRect(lx-30,ly-30,60,60);
+        cx.globalAlpha=1;
+      }
+    }
+  }
+  // Player glow (slight)
+  const px2=~~(G.px-G.camX), py2=~~(G.py-G.camY);
+  const pg=cx.createRadialGradient(px2,py2,0,px2,py2,35);
+  pg.addColorStop(0,'rgba(200,168,107,0.12)');
+  pg.addColorStop(1,'rgba(0,0,0,0)');
+  cx.fillStyle=pg;
+  cx.fillRect(px2-35,py2-35,70,70);
+}
+
+// ─── OBJECT ICONS ────────────────────────────────────────────
+function drawObjects(){
+  G.objects.forEach(obj=>{
+    const ox=~~(obj.x-G.camX), oy=~~(obj.y-G.camY);
+    if(ox<-20||ox>660||oy<-20||oy>500) return;
+    if(obj.taken||obj.used) return;
+    const bob=Math.sin(G.tick*0.1)*2;
+    if(obj.type==='evidence'){
+      // Glowing document icon
+      cx.globalAlpha=0.5+0.4*Math.sin(G.tick*0.1);
+      fr(ox-5,oy-8+~~bob,10,12,COL.evidLo);
+      cx.globalAlpha=1;
+      fr(ox-4,oy-7+~~bob,8,10,COL.evidence);
+      fr(ox-3,oy-6+~~bob,6,1,COL.evidLo);
+      fr(ox-3,oy-4+~~bob,6,1,COL.evidLo);
+      fr(ox-3,oy-2+~~bob,4,1,COL.evidLo);
+    } else if(obj.type==='item'){
+      // Key card
+      cx.globalAlpha=0.4+0.3*Math.sin(G.tick*0.12+1);
+      fr(ox-6,oy-4+~~bob,12,8,COL.blueLo);
+      cx.globalAlpha=1;
+      fr(ox-5,oy-3+~~bob,10,6,COL.blue);
+      fr(ox-4,oy-2+~~bob,3,2,COL.white);
+    } else if(obj.type==='terminal_locked'||obj.type==='terminal_animus'){
+      // Interact hint when near
+      if(dst(G.px,G.py,obj.x,obj.y)<36){
+        cx.globalAlpha=0.8+0.2*Math.sin(G.tick*0.15);
+        fr(ox-10,oy-22,20,12,COL.terminal);
+        sr(ox-10,oy-22,20,12,COL.termTxt);
+        txt('[E]',ox-7,oy-13,COL.termTxt,6);
+        cx.globalAlpha=1;
+      }
+    }
+    // Proximity hint for pickup items
+    if((obj.type==='evidence'||obj.type==='item')&&dst(G.px,G.py,obj.x,obj.y)<32){
+      cx.globalAlpha=0.9;
+      fr(ox-14,oy-22,28,12,COL.void);
+      sr(ox-14,oy-22,28,12,COL.evidence);
+      txt('E/SPC',ox-11,oy-13,COL.evidence,5);
+      cx.globalAlpha=1;
+    }
+  });
+  // NPC interact hints
+  G.npcs.forEach(npc=>{
+    const ox=~~(npc.x-G.camX), oy=~~(npc.y-G.camY);
+    if(dst(G.px,G.py,npc.x,npc.y)<36&&!npc.spoken){
+      cx.globalAlpha=0.9+0.1*Math.sin(G.tick*0.2);
+      fr(ox-14,oy-22,28,12,COL.void);
+      sr(ox-14,oy-22,28,12,COL.amber);
+      txt('[E]',ox-7,oy-13,COL.amber,6);
+      cx.globalAlpha=1;
+    }
+  });
+}
+
+// ─── TRIGGER LABELS ──────────────────────────────────────────
+function drawTriggerLabels(){
+  G.triggers.forEach(tr=>{
+    const tx=~~(tr.x-G.camX), ty=~~(tr.y-G.camY);
+    // Draw subtle exit indicator
+    const inTrig = G.px>=tr.x&&G.px<=tr.x+tr.w&&G.py>=tr.y&&G.py<=tr.y+tr.h;
+    if(inTrig&&tr.label){
+      cx.globalAlpha=0.92;
+      cx.font="6px 'Press Start 2P'";
+      const lw=cx.measureText(tr.label).width;
+      fr(~~(320-lw/2-6),455,~~(lw+12),12,COL.void);
+      sr(~~(320-lw/2-6),455,~~(lw+12),12,COL.termDim);
+      txt(tr.label,~~(320-lw/2),465,COL.termDim,6);
+      cx.globalAlpha=1;
+    }
+  });
+}
+
+// ─── WIN/LOSE SCREENS ────────────────────────────────────────
+let winTick=0;
+function drawWin(){
+  winTick++;
+  fr(0,0,640,480,COL.void);
+  titleStars.forEach(s=>{
+    const b=0.3*((Math.sin(winTick*0.02+s.twinkle)+1)/2)*s.bright;
+    cx.globalAlpha=b;
+    fr(~~s.x,~~s.y,s.sz,s.sz,'#6080a0');
+    cx.globalAlpha=1;
+  });
+  const a=clamp(winTick/60,0,1);
+  cx.globalAlpha=a;
+  txtCenter('TRANSMISSION SENT.',100,COL.termTxt,8);
+  txtCenter('EVIDENCE UPLOADED.',126,COL.termTxt,8);
+  cx.globalAlpha=a;
+  fr(160,140,320,1,COL.termDim);
+  cx.globalAlpha=a*0.8;
+  const lines=[
+    'The ANIMUS Network has been located.',
+    'Bureau 9 has been notified.',
+    'The passengers inside are real people.',
+    'For the first time, the world knows.',
+    '',
+    'Dr. Ferris has not been found.',
+    'The Lethe Covenant remains active.',
+    '',
+    '"This is not an ending.',
+    'This is the beginning of the',
+    'longest conversation humanity',
+    'has ever had with itself."',
+    '— ADE DREVKOV',
+  ];
+  lines.forEach((l,i)=>{
+    cx.font="6px 'Press Start 2P'";
+    const w=cx.measureText(l).width;
+    cx.fillStyle=i===0?COL.gold:COL.white;
+    cx.globalAlpha=a*(clamp((winTick-40-i*8)/30,0,1));
+    cx.fillText(l,~~(320-w/2),~~(168+i*14));
+  });
+  if(winTick>120){
+    const ba=clamp((winTick-120)/40,0,1)*(Math.floor(winTick/30)%2===0?1:0.4);
+    cx.globalAlpha=ba;
+    txtCenter('PRESS ENTER TO RETURN TO TITLE',458,COL.termDim,6);
+    cx.globalAlpha=1;
+    if(keyJustPressed('Enter')||keyJustPressed('Space')){
+      G.scene='title'; titleTick=0; winTick=0;
+    }
+  }
+  cx.globalAlpha=1;
+}
+
+let gameoverTick=0;
+function drawGameover(){
+  gameoverTick++;
+  fr(0,0,640,480,'#040008');
+  const a=clamp(gameoverTick/40,0,1);
+  cx.globalAlpha=a;
+  txtCenter('DETECTED.',140,COL.danger,12);
+  txtCenter('CAPTURED BY CHRYSALIS SECURITY.',200,COL.red,7);
+  cx.globalAlpha=a*0.7;
+  const lines=[
+    '"Subject processed and detained."',
+    '"Neural pattern extracted per Protocol 9."',
+    '"Adding to ANIMUS — passenger 3,848."',
+  ];
+  lines.forEach((l,i)=>{
+    cx.font="6px 'Press Start 2P'";
+    const w=cx.measureText(l).width;
+    cx.fillStyle=COL.white;
+    cx.globalAlpha=a*(clamp((gameoverTick-30-i*15)/25,0,1))*0.7;
+    cx.fillText(l,~~(320-w/2),~~(260+i*20));
+  });
+  if(gameoverTick>120){
+    const ba=(Math.floor(gameoverTick/30)%2===0?1:0.4)*clamp((gameoverTick-120)/30,0,1);
+    cx.globalAlpha=ba;
+    txtCenter('PRESS ENTER TO TRY AGAIN',420,COL.gray,6);
+    cx.globalAlpha=1;
+    if(keyJustPressed('Enter')||keyJustPressed('Space')){
+      resetGame();
+    }
+  }
+  cx.globalAlpha=1;
+}
+
+// ─── START/RESET ─────────────────────────────────────────────
+function startPlay(){
+  G.scene='play';
+  G.evidenceFound=[];
+  G.inventory=[];
+  loadMap(0,5,14);
+  // Opening message
+  setTimeout(()=>{
+    startDialogue([
+      ['ADE DREVKOV','The Chrysalis HQ building.'],
+      ['ADE DREVKOV','According to our intel, the'],
+      ['ADE DREVKOV','ANIMUS node is deep underground.'],
+      ['ADE DREVKOV','We need evidence. All of it.'],
+      ['ADE DREVKOV','Find keycards. Find documents.'],
+      ['ADE DREVKOV','Don\'t get spotted.'],
+    ]);
+  }, 100);
+}
+
+function resetGame(){
+  G.scene='play';
+  G.evidenceFound=[];
+  G.inventory=[];
+  G.pDetect=0;
+  gameoverTick=0;
+  loadMap(0,5,14);
+}
+
+function checkWinCondition(){
+  // Need the final evidence
+  if(G.evidenceFound.includes('ev7')){
+    setTimeout(()=>{
+      startDialogue([
+        ['ADE DREVKOV','You found it.'],
+        ['ADE DREVKOV','The ANIMUS node is real.'],
+        ['ADE DREVKOV','3,847 people.'],
+        ['ADE DREVKOV','Get out. Get out now.'],
+        ['ADE DREVKOV','I\'m transmitting to Bureau 9.'],
+      ],()=>{ G.scene='win'; winTick=0; });
+    }, 500);
+  }
+}
+
+// ─── MAIN GAME UPDATE ────────────────────────────────────────
+function updatePlay(){
+  G.tick++;
+  const m=curMap();
+
+  // Player movement
+  if(G.scene==='play'){
+    let dx=0, dy=0;
+    const spd=KEY['ShiftLeft']||KEY['ShiftRight'] ? 1.6 : 1.2;
+    if(KEY['ArrowLeft']||KEY['KeyA']){ dx-=spd; G.pdir=3; }
+    if(KEY['ArrowRight']||KEY['KeyD']){ dx+=spd; G.pdir=1; }
+    if(KEY['ArrowUp']||KEY['KeyW']){ dy-=spd; G.pdir=0; }
+    if(KEY['ArrowDown']||KEY['KeyS']){ dy+=spd; G.pdir=2; }
+    const moving=dx!==0||dy!==0;
+    G.pMoving=moving;
+    if(moving){ G.pFrameTimer++; if(G.pFrameTimer>4){ G.pframe=(G.pframe+1)%32; G.pFrameTimer=0; } }
+    // Normalize diagonal
+    if(dx&&dy){ dx*=0.707; dy*=0.707; }
+    const nx=G.px+dx, ny=G.py+dy;
+    if(playerCanMove(nx,G.py)) G.px=nx;
+    if(playerCanMove(G.px,ny)) G.py=ny;
+    G.px=clamp(G.px,8,m.w*TILE-8);
+    G.py=clamp(G.py,8,m.h*TILE-8);
+    updateCamera();
+
+    // Interaction
+    if(keyJustPressed('KeyE')||keyJustPressed('Space')){
+      // Check objects
+      let interacted=false;
+      G.objects.forEach(obj=>{
+        if(interacted||obj.taken) return;
+        if(dst(G.px,G.py,obj.x,obj.y)<36){
+          interacted=true;
+          if(obj.type==='evidence'||obj.type==='item'){
+            pickupItem(obj);
+            spawnParts(obj.x,obj.y,obj.type==='evidence'?COL.evidence:COL.blue,8,1.5,40);
+          } else if(obj.type==='terminal_locked'){
+            if(obj.used){ notify('TERMINAL ALREADY ACCESSED',60); return; }
+            if(hasItem(obj.requires)){
+              startDialogue(obj.dialogue_open,()=>{
+                obj.used=true;
+                obj.unlocked=true;
+                if(obj.givesFlag) G[obj.givesFlag]=true;
+              });
+            } else {
+              startDialogue(obj.dialogue_locked);
+            }
+          } else if(obj.type==='terminal_animus'){
+            if(obj.used){ notify('TERMINAL ALREADY ACCESSED',60); return; }
+            obj.used=true;
+            startDialogue(obj.dialogue,()=>{
+              // Pick up the evidence
+              const ev=G.objects.find(o=>o.id==='ev7');
+              if(ev&&!ev.taken) pickupItem(ev);
+            });
+          }
+        }
+      });
+      // Check NPCs
+      if(!interacted){
+        G.npcs.forEach(npc=>{
+          if(interacted) return;
+          if(dst(G.px,G.py,npc.x,npc.y)<40){
+            interacted=true;
+            startDialogue(npc.dialogue,()=>{ npc.spoken=true; });
+          }
+        });
+      }
+    }
+
+    // Inventory toggle — only open from play, closing is handled in main loop
+    if(G.scene==='play' && (keyJustPressed('KeyI')||keyJustPressed('Escape'))){
+      G.scene='inventory';
+    }
+
+    // Triggers
+    G.triggers.forEach(tr=>{
+      if(G.px>=tr.x&&G.px<=tr.x+tr.w&&G.py>=tr.y&&G.py<=tr.y+tr.h){
+        if(tr.action==='map'&&keyJustPressed('KeyE')===false){
+          // Auto-transition on walk-through for exits
+          const inFor=G.px>=tr.x+4&&G.px<=tr.x+tr.w-4&&G.py>=tr.y+4&&G.py<=tr.y+tr.h-4;
+          if(inFor){
+            if(tr.requires&&!hasFlag(tr.requires)&&!hasItem(tr.requires)){
+              if(tr.requires_msg) startDialogue(tr.requires_msg);
+              return;
+            }
+            if(tr.pre_dialogue&&!tr._shown){
+              tr._shown=true;
+              startDialogue(tr.pre_dialogue,()=>{ loadMap(tr.target,tr.toX,tr.toY); });
+            } else if(!tr.pre_dialogue||tr._shown){
+              loadMap(tr.target,tr.toX,tr.toY);
+            }
+          }
+        } else if(tr.action==='dialogue_then_map'){
+          const inFor=G.px>=tr.x+4&&G.px<=tr.x+tr.w-4&&G.py>=tr.y+4&&G.py<=tr.y+tr.h-4;
+          if(inFor){
+            if(tr.requires&&!hasFlag(tr.requires)&&!hasItem(tr.requires)){
+              if(tr.requires_msg&&!tr._locked_shown){
+                tr._locked_shown=true;
+                startDialogue(tr.requires_msg);
+              }
+              return;
+            }
+            if(!tr._shown){
+              tr._shown=true;
+              startDialogue(tr.pre_dialogue,()=>{ loadMap(tr.target,tr.toX,tr.toY); });
+            } else {
+              loadMap(tr.target,tr.toX,tr.toY);
+            }
+          }
+        }
+      }
+    });
+
+    // Guard updates
+    G.guards.forEach(g=>{
+      // Patrol
+      if(!g.alerted){
+        const target=g.patrol[g.patrolIdx];
+        const dx2=target.x-g.x, dy2=target.y-g.y;
+        const d=Math.hypot(dx2,dy2);
+        if(d<4){
+          g.patrolIdx=(g.patrolIdx+1)%g.patrol.length;
+        } else {
+          g.x+=dx2/d*g.speed;
+          g.y+=dy2/d*g.speed;
+          // Set direction
+          if(Math.abs(dx2)>Math.abs(dy2)) g.dir=dx2>0?1:3;
+          else g.dir=dy2>0?2:0;
+        }
+        // Check detection
+        if(guardCanSeePlayer(g)){
+          G.pDetect=clamp(G.pDetect+2,0,G.pDetectMax);
+          if(G.pDetect>=G.pDetectMax){
+            g.alerted=true; g.alertTimer=180;
+            spawnParts(g.x,g.y,COL.danger,6,2,30);
+          }
+        } else {
+          G.pDetect=clamp(G.pDetect-0.4,0,G.pDetectMax);
+        }
+      } else {
+        // Alerted: chase
+        g.alertTimer--;
+        if(g.alertTimer<=0){ g.alerted=false; }
+        const dx2=G.px-g.x, dy2=G.py-g.y;
+        const d=Math.hypot(dx2,dy2);
+        if(d>4){
+          g.x+=dx2/d*g.speed*1.8;
+          g.y+=dy2/d*g.speed*1.8;
+          if(Math.abs(dx2)>Math.abs(dy2)) g.dir=dx2>0?1:3;
+          else g.dir=dy2>0?2:0;
+        }
+        if(d<14){
+          // Caught!
+          G.scene='gameover'; gameoverTick=0;
+        }
+      }
+      g.frame=(g.frame+1)%60;
+    });
+    // NPC idle
+    G.npcs.forEach(npc=>{ npc.frame=(npc.frame+1)%60; });
+    // Particles
+    if(G.notifTimer>0) G.notifTimer--;
+  }
+}
+
+// ─── DRAW WORLD ──────────────────────────────────────────────
+function drawWorld(){
+  const m=curMap();
+  // Tiles
+  for(let r=0;r<m.h;r++){
+    for(let c=0;c<m.w;c++){
+      const sx=c*TILE-G.camX, sy=r*TILE-G.camY;
+      if(sx<-TILE||sx>640||sy<-TILE||sy>480) continue;
+      const t=getT(m,c,r);
+      if(t===0) continue;
+      // Simple lit check: near player
+      const wx=c*TILE+TILE/2, wy=r*TILE+TILE/2;
+      const litDist=90+40*m.ambientLight;
+      const lit=dst(wx,wy,G.px,G.py)<litDist;
+      drawTile(t,sx,sy,lit);
+    }
+  }
+  // Sight cones (under sprites)
+  G.guards.forEach(g=>drawSightCone(g));
+  // NPCs
+  G.npcs.forEach(npc=>{
+    const ox=~~(npc.x-G.camX), oy=~~(npc.y-G.camY);
+    if(ox<-20||ox>660||oy<-20||oy>500) return;
+    drawNPC(ox,oy,npc.dir,npc.frame,npc.skin,npc.hair,npc.cloth);
+  });
+  // Guards
+  G.guards.forEach(g=>{
+    const ox=~~(g.x-G.camX), oy=~~(g.y-G.camY);
+    drawGuard(ox,oy,g.dir,g.frame,g.alerted);
+  });
+  // Player
+  drawPlayer(~~(G.px-G.camX),~~(G.py-G.camY),G.pdir,G.pframe,G.pMoving);
+  // Objects
+  drawObjects();
+  // Trigger labels
+  drawTriggerLabels();
+  // Lighting overlay
+  drawLighting();
+  // Particles
+  updateParticles();
+}
+
+// ─── FADE ────────────────────────────────────────────────────
+function drawFade(){
+  if(G.fadeAlpha>0){
+    cx.globalAlpha=G.fadeAlpha;
+    fr(0,0,640,480,COL.void);
+    cx.globalAlpha=1;
+  }
+  if(G.fadeDir<0) G.fadeAlpha=Math.max(0,G.fadeAlpha-0.03);
+  else G.fadeAlpha=Math.min(1,G.fadeAlpha+0.03);
+}
+
+// ─── MAIN LOOP ───────────────────────────────────────────────
+function loop(){
+  cx.clearRect(0,0,640,480);
+  fr(0,0,640,480,COL.void);
+
+  switch(G.scene){
+    case 'title':
+      drawTitle();
+      if(keyJustPressed('Enter')||keyJustPressed('Space')){
+        G.scene='intro'; introIdx=0; introTick=0;
+      }
+      break;
+    case 'intro':
+      drawIntro();
+      break;
+    case 'play':
+    case 'dialogue':
+    case 'inventory':
+      // Advance dialogue BEFORE updatePlay so scene switch is clean
+      if(G.scene==='dialogue'){
+        if(keyJustPressed('Space')||keyJustPressed('Enter')||keyJustPressed('KeyE')){
+          advanceDialogue();
+        }
+      }
+      // Close inventory
+      if(G.scene==='inventory'){
+        if(keyJustPressed('KeyI')||keyJustPressed('Escape')||keyJustPressed('Space')||keyJustPressed('Enter')){
+          G.scene='play';
+        }
+      }
+      updatePlay();
+      drawWorld();
+      drawHUD();
+      if(G.scene==='dialogue') drawDialogue();
+      if(G.scene==='inventory') drawInventory();
+      break;
+    case 'win':
+      drawWin();
+      break;
+    case 'gameover':
+      drawGameover();
+      break;
+  }
+
+  drawFade();
+
+  // Store prev keys
+  Object.keys(KEY).forEach(k=>{ KEYprev[k]=KEY[k]; });
+
+  requestAnimationFrame(loop);
+}
+
+// ─── INIT ────────────────────────────────────────────────────
+G.scene='title';
+G.fadeAlpha=1;
+G.fadeDir=-1;
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

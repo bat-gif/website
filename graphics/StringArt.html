@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HGR Pattern with Smooth, Slow Color Swap</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: black;
+        }
+        canvas {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Define a wide range of colors for a smooth and vibrant swap effect
+        const colors = [
+            '#FF0000', '#FF7F00', '#FFFF00', '#00FF00', 
+            '#0000FF', '#4B0082', '#8A2BE2', '#FF1493', 
+            '#FFD700', '#00FFFF'
+        ];
+
+        let colorIndex = 0;
+        let y = 191;
+        let frameCount = 0; // To control how often the color changes
+
+        // Set canvas size to match HGR screen size
+        canvas.width = 192;
+        canvas.height = 192;
+
+        // Function to draw the pattern with smooth and slow color swapping
+        function drawPattern() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height); // Clear the canvas
+
+            // Draw lines with the current color
+            for (let x = 1; x <= 191; x += 5) {
+                ctx.strokeStyle = colors[colorIndex];
+                ctx.lineWidth = 3; // Increase the line width for bigger lines
+
+                ctx.beginPath();
+                ctx.moveTo(x, 1);
+                ctx.lineTo(x, y);
+                ctx.stroke();
+
+                y -= 5;
+            }
+
+            // Reset the y position for the next cycle
+            y = 191;
+
+            // Control color change speed: change color every 50 frames
+            frameCount++;
+            if (frameCount >= 50) { // Adjust this value to make the swap slower or faster
+                colorIndex = (colorIndex + 1) % colors.length;
+                frameCount = 0; // Reset frame counter
+            }
+
+            // Call drawPattern again to create an animation loop
+            requestAnimationFrame(drawPattern);
+        }
+
+        drawPattern(); // Start the animation loop
+    </script>
+</body>
+</html>
+    

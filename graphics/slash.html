@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>10 PRINT in JavaScript</title>
+  <style>
+    body {
+      background: black;
+      color: lime;
+      font-family: monospace;
+      white-space: pre;
+      font-size: 16px;
+      margin: 0;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body>
+<pre id="screen"></pre>
+<script>
+  const screen = document.getElementById('screen');
+  let cols = Math.floor(window.innerWidth / 10);
+  let rows = Math.floor(window.innerHeight / 20);
+  let text = '';
+
+  function draw() {
+    let line = '';
+    for (let i = 0; i < cols; i++) {
+      line += Math.random() < 0.5 ? '/' : '\\';
+    }
+    text += line + '\n';
+    let lines = text.split('\n');
+    if (lines.length > rows) lines.shift();
+    screen.textContent = lines.join('\n');
+    requestAnimationFrame(draw);
+  }
+
+  draw();
+</script>
+</body>
+</html>

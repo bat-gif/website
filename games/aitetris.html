@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Tetris Game with Smart AI</title>
+  <meta name="viewport" content="width=320, initial-scale=1">
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      background: linear-gradient(180deg, #fbc2eb 0%, #a6c1ee 100%);
+      height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: flex-end;
+    }
+    #tetris {
+      display: block;
+      margin: 0 auto 40px auto;
+      background: transparent;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.12);
+      border-radius: 16px;
+    }
+    #controls {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      bottom: 10px;
+      background: rgba(255,255,255,0.7);
+      border-radius: 8px;
+      padding: 8px 16px;
+      font-family: sans-serif;
+      font-size: 18px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.13);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="tetris" width="320" height="640"></canvas>
+  <div id="controls">
+    <button id="toggleAI">AI: OFF</button>
+  </div>
+  <script>
+    const canvas = document.getElementById('tetris');
+    const context = canvas.getContext('2d');
+    const aiBtn = document.getElementById('toggleAI');
+
+    const COLS = 10;
+    const ROWS = 20;
+    const BLOCK = 32; // px per block
+
+    const COLORS = [
+      null,
+      "rgba(119, 187, 255, 0.5)", // I
+      "rgba(173, 216, 230, 0.5)", // J
+      "rgba(230, 190, 255, 0.5)", // L
+      "rgba(255, 255, 170, 0.5)", // O
+      "rgba(194, 255, 238, 0.5)", // S
+      "rgba(255, 170, 187, 0.5)", // T
+      "rgba(186, 255, 201, 0.5)", // Z
+      "rgba(170, 170, 255, 0.5)", // Random extra
+    ];
+
+    const BORDER = "rgba(90, 130, 180, 0.55)";
+
+    const SHAPES = [
+      [],
+      [[0,0],[1,0],[2,0],[3,0]],          // I
+      [[0,0],[0,1],[1,1],[2,1]],          // J
+      [[2,0],[0,1],[1,1],[2,1]],          // L
+      [[1,0],[2,0],[1,1],[2,1]],          // O
+      [[1,0],[2,0],[0,1],[1,1]],          // S
+      [[1,0],[0,1],[1,1],[2,1]],          // T
+      [[0,0],[1,0],[1,1],[2,1]],          // Z
+    ];
+
+    function createMatrix(w, h) {
+      const matrix = [];
+      while (h--) matrix.push(new Array(w).fill(0));
+      return matrix;
+    }
+
+    function drawBlock(x, y, color) {
+      context.fillStyle = color;
+      context.fillRect(x * BLOCK, y * BLOCK, BLOCK, BLOCK);
+      context.strokeStyle = BORDER;
+      context.lineWidth = 4;
+      context.strokeRect(x * BLOCK + 2, y * BLOCK + 2, BLOCK - 4, BLOCK - 4);
+    }
+
+    function drawMatrix(matrix, offset) {
+      matrix.forEach((row, y) => {
+        row.forEach((value, x) => {
+          if (value) drawBlock(x + offset.x, y + offset.y, COLORS[value]);
+        });
+      });
+    }
+
+    function createPiece(type) {
+      const shape = SHAPES[type];
+      let matrix = [
+        [0,0,0,0],
+        [0,0,0,0],
+        [0,0,0,0],
+        [0,0,0,0]
+      ];
+      shape.forEach(([x,y]) => matrix[y][x] = type);
+      return matrix;
+    }
+
+    function merge(board, piece) {
+      piece.matrix.forEach((row, y) => {
+        row.forEach((value, x) => {
+          if (value) board[y + piece.pos.y][x + piece.pos.x] = value;
+        });
+      });
+    }
+
+    function collide(board, piece) {
+      const m = piece.matrix;
+      const o = piece.pos;
+      for (let y = 0; y < m.length; ++y) {
+        for (let x = 0; x < m[y].length; ++x) {
+          if (m[y][x] &&
+            (board[y + o.y] && board[y + o.y][x + o.x]) !== 0) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    // Rotate a matrix around its center (middle of the piece)
+    function rotate(matrix, dir) {
+      const N = matrix.length;
+      const cx = (N - 1) / 2;
+      const cy = (N - 1) / 2;
+      let newMatrix = [];
+      for (let y = 0; y < N; ++y) {
+        newMatrix[y] = [];
+        for (let x = 0; x < N; ++x) {
+          let relX = x - cx;
+          let relY = y - cy;
+          let newX, newY;
+          if (dir > 0) {
+            newX =  relY;
+            newY = -relX;
+          } else {
+            newX = -relY;
+            newY =  relX;
+          }
+          let srcX = Math.round(newX + cx);
+          let srcY = Math.round(newY + cy);
+          if (
+            srcY >= 0 && srcY < N &&
+            srcX >= 0 && srcX < N
+          ) {
+            newMatrix[y][x] = matrix[srcY][srcX];
+          } else {
+            newMatrix[y][x] = 0;
+          }
+        }
+      }
+      for (let y = 0; y < N; ++y) {
+        for (let x = 0; x < N; ++x) {
+          matrix[y][x] = newMatrix[y][x];
+        }
+      }
+    }
+
+    function playerDrop() {
+      player.pos.y++;
+      if (collide(board, player)) {
+        player.pos.y--;
+        merge(board, player);
+        resetPlayer();
+        sweep();
+      }
+      dropCounter = 0;
+    }
+
+    function playerHardDrop() {
+      while (!collide(board, player)) {
+        player.pos.y++;
+      }
+      player.pos.y--;
+      merge(board, player);
+      resetPlayer();
+      sweep();
+      dropCounter = 0;
+      draw();
+    }
+
+    function playerMove(dir) {
+      player.pos.x += dir;
+      if (collide(board, player)) player.pos.x -= dir;
+    }
+
+    function playerRotate(dir) {
+      const pos = player.pos.x;
+      let offset = 1;
+      rotate(player.matrix, dir);
+      while (collide(board, player)) {
+        player.pos.x += offset;
+        offset = -(offset + (offset > 0 ? 1 : -1));
+        if (offset > player.matrix[0].length) {
+          rotate(player.matrix, -dir);
+          player.pos.x = pos;
+          return;
+        }
+      }
+    }
+
+    function sweep() {
+      outer: for (let y = board.length - 1; y >= 0; --y) {
+        for (let x = 0; x < board[y].length; ++x) {
+          if (!board[y][x]) continue outer;
+        }
+        board.splice(y, 1);
+        board.unshift(new Array(COLS).fill(0));
+        y++;
+      }
+    }
+
+    function resetPlayer() {
+      const type = Math.floor(Math.random() * (SHAPES.length - 1)) + 1;
+      player.matrix = createPiece(type);
+      player.pos.y = 0;
+      player.pos.x = Math.floor(COLS / 2) - 2;
+      if (collide(board, player)) {
+        board.forEach(row => row.fill(0));
+      }
+      aiState = null; // force new AI move calc
+    }
+
+    let board = createMatrix(COLS, ROWS);
+    let player = {
+      pos: {x: 3, y: 0},
+      matrix: createPiece(6), // Start with T block
+    };
+
+    let dropCounter = 0;
+    let dropInterval = 500;
+    let lastTime = 0;
+
+    function draw() {
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      drawMatrix(board, {x: 0, y: 0});
+      drawMatrix(player.matrix, player.pos);
+    }
+
+    function update(time = 0) {
+      const delta = time - lastTime;
+      lastTime = time;
+      dropCounter += delta;
+      if (dropCounter > dropInterval) playerDrop();
+      if (aiEnabled) aiStep();
+      draw();
+      requestAnimationFrame(update);
+    }
+
+    document.addEventListener('keydown', event => {
+      if (aiEnabled) return;
+      if (event.key === 'ArrowLeft') playerMove(-1);
+      else if (event.key === 'ArrowRight') playerMove(1);
+      else if (event.key === 'ArrowDown') playerDrop();
+      else if (event.key === 'ArrowUp') playerRotate(1);
+      else if (event.code === 'Space') playerHardDrop();
+    });
+
+    // --- Improved Tetris AI (classic weights) ---
+    let aiEnabled = false;
+    let aiState = null;
+
+    aiBtn.onclick = function() {
+      aiEnabled = !aiEnabled;
+      aiBtn.textContent = aiEnabled ? 'AI: ON' : 'AI: OFF';
+      if (aiEnabled) aiState = null;
+    };
+
+    function countHoles(board) {
+      let holes = 0;
+      for (let x = 0; x < COLS; ++x) {
+        let foundBlock = false;
+        for (let y = 0; y < ROWS; ++y) {
+          if (board[y][x]) {
+            foundBlock = true;
+          } else if (foundBlock) {
+            holes++;
+          }
+        }
+      }
+      return holes;
+    }
+
+    function getAggregateHeight(heights) {
+      return heights.reduce((a, b) => a + b, 0);
+    }
+
+    function getColumnHeights(board) {
+      let heights = [];
+      for (let x = 0; x < COLS; ++x) {
+        let colHeight = 0;
+        for (let y = 0; y < ROWS; ++y) {
+          if (board[y][x]) {
+            colHeight = ROWS - y;
+            break;
+          }
+        }
+        heights.push(colHeight);
+      }
+      return heights;
+    }
+
+    function getBumpiness(heights) {
+      let bump = 0;
+      for (let i = 0; i < heights.length - 1; ++i) {
+        bump += Math.abs(heights[i] - heights[i + 1]);
+      }
+      return bump;
+    }
+
+    function countClearedLines(board) {
+      let lines = 0;
+      for (let y = 0; y < ROWS; ++y) {
+        if (board[y].every(v => v)) lines++;
+      }
+      return lines;
+    }
+
+    function aiEvaluate(board) {
+      const heights = getColumnHeights(board);
+      const aggHeight = getAggregateHeight(heights);
+      const linesCleared = countClearedLines(board);
+      const holes = countHoles(board);
+      const bumpiness = getBumpiness(heights);
+
+      // Classic weights:
+      return -0.510066 * aggHeight +
+              0.760666 * linesCleared +
+             -0.35663  * holes +
+             -0.184483 * bumpiness;
+    }
+
+    function cloneBoard(board) {
+      return board.map(row => row.slice());
+    }
+
+    function aiBestMove() {
+      let bestScore = -Infinity, best = null;
+      for (let rot = 0; rot < 4; ++rot) {
+        let testMatrix = JSON.parse(JSON.stringify(player.matrix));
+        for (let r = 0; r < rot; ++r) rotate(testMatrix, 1);
+        let minX = 4, maxX = -1;
+        for (let y = 0; y < 4; ++y) for (let x = 0; x < 4; ++x)
+          if (testMatrix[y][x]) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+          }
+        for (let x = -minX; x < COLS - maxX; ++x) {
+          let testPiece = {
+            pos: {x, y: 0},
+            matrix: JSON.parse(JSON.stringify(testMatrix))
+          };
+          while (!collide(board, testPiece)) testPiece.pos.y++;
+          testPiece.pos.y--;
+          let testBoard = cloneBoard(board);
+          merge(testBoard, testPiece);
+          let score = aiEvaluate(testBoard);
+          if (score > bestScore) {
+            bestScore = score;
+            best = {rot, x};
+          }
+        }
+      }
+      return best;
+    }
+
+    function aiStep() {
+      if (!aiState) {
+        aiState = aiBestMove();
+        aiState.appliedRot = 0;
+      }
+      while (aiState && aiState.appliedRot < aiState.rot) {
+        playerRotate(1);
+        aiState.appliedRot++;
+        return;
+      }
+      if (player.pos.x < aiState.x) {
+        playerMove(1);
+      } else if (player.pos.x > aiState.x) {
+        playerMove(-1);
+      } else {
+        playerHardDrop();
+        aiState = null;
+      }
+    }
+
+    resetPlayer();
+    update();
+  </script>
+</body>
+</html>

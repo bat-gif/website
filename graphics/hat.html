@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3D HAT Program (Bigger)</title>
+  <style>
+    body {
+      margin: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      background-color: black;
+    }
+    canvas {
+      border: 1px solid white;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" width="560" height="384"></canvas>
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+
+    // Parameters
+    const P = 280; // Adjusted to fit bigger canvas
+    const Q = 200; // Increase for bigger range
+    const XP = 240; // Increase the scale
+    const XR = 1.5 * Math.PI;
+    const YP = 112; // Adjusted for bigger scale
+    const YR = 1;
+    const ZP = 128; // Increase for more depth
+    const XF = XR / XP;
+    const YF = YP / YR;
+    const ZF = XR / ZP;
+
+    ctx.fillStyle = 'rgb(255, 255, 255)'; // Set default color to white
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height); // Clear canvas
+
+      for (let ZI = -Q; ZI < Q; ZI++) {
+        if (ZI < -ZP || ZI > ZP) continue;
+
+        const ZT = ZI * XP / ZP;
+        const ZZ = ZI;
+
+        const XL = Math.floor(0.5 + Math.sqrt(XP * XP - ZT * ZT));
+
+        for (let XI = -XL; XI <= XL; XI++) {
+          const XT = Math.sqrt(XI * XI + ZT * ZT) * XF;
+          const XX = XI;
+
+          const YY = (Math.sin(XT) + 0.4 * Math.sin(3 * XT)) * YF;
+
+          const X1 = XX + ZZ + P;
+          let Y1 = YY - ZZ + Q;
+
+          // Clip Y1 to be within canvas bounds
+          Y1 = Math.max(1, Math.min(383, Y1));
+
+          // Flip the Y-axis: Invert Y1
+          Y1 = 383 - Y1; // Invert Y axis by subtracting from 383 (height of canvas)
+
+          // Draw pixel on canvas
+          ctx.fillRect(X1, Y1, 1, 1);
+        }
+      }
+
+      requestAnimationFrame(draw); // Loop the animation
+    }
+
+    draw(); // Start drawing
+  </script>
+</body>
+</html>

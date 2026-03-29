@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Prestige Clicker Game</title>
+  <style>
+    body {
+      background: linear-gradient(to bottom, #111, #222);
+      color: #fff;
+      font-family: 'Arial', sans-serif;
+      text-align: center;
+      padding: 40px;
+    }
+    #clickBtn {
+      padding: 20px 50px;
+      font-size: 28px;
+      background-color: #00c853;
+      color: white;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      box-shadow: 0 5px #006b38;
+    }
+    #clickBtn:active {
+      box-shadow: 0 2px #006b38;
+      transform: translateY(2px);
+    }
+        #cliickBtn {
+      padding: 50px 80px;
+      font-size: 28px;
+      background-color: #00c853;
+      color: white;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      box-shadow: 0 5px #006b38;
+    }
+    #cliickBtn:active {
+      box-shadow: 0 2px #006b38;
+      transform: translateY(2px);
+    }
+    .stats, .store {
+      font-size: 18px;
+      margin: 20px;
+    }
+    .store button, .theme-btn {
+      margin: 10px;
+      padding: 12px 25px;
+      font-size: 16px;
+      border: none;
+      border-radius: 10px;
+      background-color: #444;
+      color: white;
+      cursor: pointer;
+    }
+    .store button:hover, .theme-btn:hover {
+      background-color: #666;
+    }
+    .boosting {
+      color: #ffeb3b;
+      font-weight: bold;
+    }
+    .theme-container {
+      margin-top: 30px;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Clicker Game</h1>
+
+  <div class="stats">
+    <p>Score: <span id="score">0</span></p>
+    <p>Points Per Click: <span id="ppc">1</span></p>
+    <p>Auto Click Speed: <span id="auto">0</span>/sec</p>
+    <p>Prestige Level: <span id="prestige">0</span></p>
+    <p id="boostStatus"></p>
+  </div>
+
+  <button id="clickBtn">Click Me!</button>
+
+  <div class="store">
+    <h2>🛒 Upgrade Store</h2>
+    <button onclick="buyClickPower()">Upgrade Click Power (Cost: <span id="clickCost">50</span>)</button><br>
+    <button onclick="buyAutoClicker()">Upgrade Auto Clicker (Cost: <span id="autoCost">100</span>)</button><br>
+    <button onclick="activateBoost()">Activate 2x Boost (Cost: <span id="boostCost">200</span>)</button><br>
+    <button onclick="prestige()">🌟 Prestige (Cost: <span id="prestigeCost">5000</span>)</button>
+  </div>
+
+  <div class="theme-container">
+    <h2>🎨 Themes</h2>
+    <button class="theme-btn" onclick="setTheme('default')">Default</button>
+    <button class="theme-btn" onclick="setTheme('neon')">Neon</button>
+    <button class="theme-btn" onclick="setTheme('fire')">Fire</button>
+  </div>
+
+  <script>
+    let score = 0;
+    let ppc = 1;
+    let autoClicks = 0;
+    let clickUpgradeCost = 50;
+    let autoClickerCost = 100;
+    let boostCost = 200;
+    let boostActive = false;
+    let prestigeLevel = 0;
+    let prestigeCost = 5000;
+
+    const scoreDisplay = document.getElementById('score');
+    const ppcDisplay = document.getElementById('ppc');
+    const autoDisplay = document.getElementById('auto');
+    const prestigeDisplay = document.getElementById('prestige');
+    const boostStatus = document.getElementById('boostStatus');
+
+    const clickCostDisplay = document.getElementById('clickCost');
+    const autoCostDisplay = document.getElementById('autoCost');
+    const boostCostDisplay = document.getElementById('boostCost');
+    const prestigeCostDisplay = document.getElementById('prestigeCost');
+
+    document.getElementById('clickBtn').addEventListener('click', () => {
+      score += (boostActive ? ppc * 2 : ppc);
+      updateDisplay();
+    });
+
+
+    function buyClickPower() {
+      if (score >= clickUpgradeCost) {
+        score -= clickUpgradeCost;
+        ppc += 1 + prestigeLevel;
+        clickUpgradeCost = Math.floor(clickUpgradeCost * 1.5);
+        updateDisplay();
+      }
+    }
+
+    function buyAutoClicker() {
+      if (score >= autoClickerCost) {
+        score -= autoClickerCost;
+        autoClicks += 5 + prestigeLevel;
+        autoClickerCost = Math.floor(autoClickerCost * 1.7);
+        updateDisplay();
+      }
+    }
+
+    function activateBoost() {
+      if (boostActive || score < boostCost) return;
+      score -= boostCost;
+      boostActive = true;
+      boostStatus.innerHTML = "💥 2x Boost Active!";
+      boostStatus.classList.add("boosting");
+      setTimeout(() => {
+        boostActive = false;
+        boostStatus.innerHTML = "";
+        boostStatus.classList.remove("boosting");
+      }, 10000);
+      updateDisplay();
+    }
+
+    function prestige() {
+      if (score >= prestigeCost) {
+        score = 0;
+        ppc = 1;
+        autoClicks = 0;
+        clickUpgradeCost = 50;
+        autoClickerCost = 100;
+        prestigeLevel++;
+        prestigeCost = Math.floor(prestigeCost * 2);
+        updateDisplay();
+      }
+    }
+
+    function updateDisplay() {
+      scoreDisplay.textContent = score;
+      ppcDisplay.textContent = ppc;
+      autoDisplay.textContent = autoClicks;
+      prestigeDisplay.textContent = prestigeLevel;
+      clickCostDisplay.textContent = clickUpgradeCost;
+      autoCostDisplay.textContent = autoClickerCost;
+      boostCostDisplay.textContent = boostCost;
+      prestigeCostDisplay.textContent = prestigeCost;
+    }
+
+    // Auto clicking every 500ms for better speed
+    setInterval(() => {
+      score += boostActive ? autoClicks * 2 : autoClicks;
+      updateDisplay();
+    }, 500);
+
+    function setTheme(theme) {
+      if (theme === 'neon') {
+        document.body.style.background = '#000';
+        document.body.style.color = '#0ff';
+      } else if (theme === 'fire') {
+        document.body.style.background = '#2b0000';
+        document.body.style.color = '#ff5722';
+      } else {
+        document.body.style.background = 'linear-gradient(to bottom, #111, #222)';
+        document.body.style.color = '#fff';
+      }
+    }
+  </script>
+</body>
+</html>

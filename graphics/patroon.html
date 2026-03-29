@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Mandelbrot Set</title>
+  <style>
+    canvas {
+      width: 1120px;  /* 4x scale */
+      height: 768px;
+      image-rendering: pixelated;
+      background: black;
+      display: block;
+      margin: 30px auto;
+      border: 8px solid #aaa;
+      box-shadow: 0 0 20px #0ff8;
+    }
+    body {
+      background: #111;
+    }
+  </style>
+</head>
+<body>
+<canvas id="mandel" width="280" height="192"></canvas>
+
+<script>
+const canvas = document.getElementById('mandel');
+const ctx = canvas.getContext('2d');
+const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+const data = imgData.data;
+
+function plot(x, y, white = true) {
+  const i = (Math.floor(y) * canvas.width + Math.floor(x)) * 4;
+  const color = white ? 255 : 0;
+  data[i] = data[i+1] = data[i+2] = color;
+  data[i+3] = 255;
+}
+
+for (let x = 0; x < 280; x++) {
+  for (let y = 0; y < 96; y++) {
+    let x1 = x / 280 * 3 - 2;
+    let y1 = y / 191 * 2 - 1;
+    let s = x1, t = y1;
+    let i = 0, c = 0;
+
+    while ((s * s + t * t < 4) && (i < 117)) {
+      let s1 = s * s - t * t + x1;
+      t = 2 * s * t + y1;
+      s = s1;
+      c = 1 - c;
+      i++;
+    }
+
+    if (c === 0) {
+      plot(x, y, true);
+      plot(x, 191 - y, true);
+    }
+  }
+}
+
+ctx.putImageData(imgData, 0, 0);
+</script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Minesweeper — Simple HTML/JS</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="container">
+    <h1>Minesweeper</h1>
+
+    <section class="controls">
+      <label>
+        Rows
+        <input id="rows" type="number" min="5" max="30" value="9">
+      </label>
+      <label>
+        Cols
+        <input id="cols" type="number" min="5" max="30" value="9">
+      </label>
+      <label>
+        Mines
+        <input id="mines" type="number" min="1" value="10">
+      </label>
+      <button id="newGame">New Game</button>
+      <button id="flagToggle" title="Toggle flag mode (use for mobile)">Flag: Off</button>
+
+      <div class="status">
+        <div>Mines: <span id="minesLeft">0</span></div>
+        <div>Time: <span id="timer">0</span>s</div>
+        <div id="result" class="result"></div>
+      </div>
+    </section>
+
+    <section id="boardWrap">
+      <div id="board" class="board" aria-label="Minesweeper board"></div>
+    </section>
+
+    <footer class="info">
+      Left click to reveal. Right click to flag. On mobile use "Flag" toggle, or long-press on a cell.
+    </footer>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
